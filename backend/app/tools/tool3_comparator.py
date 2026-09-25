@@ -1,0 +1,353 @@
+"""Tool 3 — compare a regulatory change against the labeled clauses.
+
+Two stages, as designed:
+  Stage 1 (cheap, deterministic): does any confirmed clause label collide with
+          the change? Exact on normalized_key, else fuzzy (same Act different
+          section, or catchword overlap).
+  Stage 2 (expensive, grounded): for each candidate, read the fuller text and
+          decide whether the change MATERIALLY affects that specific clause,
+          quoting the exact changed wording (grounding). LLM if configured, else
+          a deterministic diff that still catches numeric/threshold changes.
+
+Only material (or uncertain) matches become actionable alerts; immaterial ones
+are recorded too, so the tool can *show* it correctly declined to cry wolf.
+"""
+from __future__ import annotations
+
+import re
+
+from sqlalchemy.orm import Session
+
+from ..citations import _LEGAL_TERMS, act_level_key
+from ..llm import LLMError, get_client
+from ..llm.prompts import get_system_prompt, redline_user, tool3_user
+from ..models import Clause, Label, Match, RegulatoryChange
+
+_NUM_RE = re.compile(r"\$?\d[\d,]*(?:\.\d+)?%?")
+
+
+# --------------------------------------------------------------------------- #
+# Stage 1
+# --------------------------------------------------------------------------- #
+def stage1_candidates(db: Session, change: RegulatoryChange) -> list[tuple[Clause, Label | None, str, str]]:
+    keys = set(change.normalized_keys or [])
+    act_keys = {act_level_key(k) for k in keys}
+    change_catch = {w.lower() for w in (change.catchwords or [])}
+
+    candidates: list[tuple[Clause, Label | None, str, str]] = []
+    matched_clause_ids: set[int] = set()
+
+    # 1. Primary: Confirmed Labels (Deterministic anchor matching)
+    labels = db.query(Label).filter(Label.confirmed.is_(True)).all()
+    for label in labels:
+        clause = label.clause
+        if not clause:
+            continue
+        lk = label.normalized_key
+        lk_act = act_level_key(lk)
+        is_act_level_label = ":s" not in lk
+        if lk in keys:
+            candidates.append((clause, label, "exact_citation", lk))
+            matched_clause_ids.add(clause.id)
+        elif is_act_level_label and lk_act in act_keys:
+            # Clause cites the whole Act; the change amends that Act -> direct hit.
+            candidates.append((clause, label, "exact_citation", lk_act))
+            matched_clause_ids.add(clause.id)
+        elif lk_act in act_keys:
+            # Clause cites a section; change touches a different section of same Act.
+            candidates.append((clause, label, "fuzzy_topic", lk_act))
+            matched_clause_ids.add(clause.id)
+        else:
+            lcw = {w.lower() for w in (label.catchwords or [])}
+            if change_catch and len(change_catch & lcw) >= 2:
+                candidates.append((clause, label, "fuzzy_topic", "catchwords:" + ",".join(sorted(change_catch & lcw))))
+                matched_clause_ids.add(clause.id)
+
+    # 2. Candidate: Unconfirmed Labels (Proposals awaiting partner review)
+    unconfirmed = db.query(Label).filter(Label.confirmed.is_(False)).all()
+    for label in unconfirmed:
+        clause = label.clause
+        if not clause or clause.id in matched_clause_ids:
+            continue
+        lk = label.normalized_key
+        lk_act = act_level_key(lk)
+        lcw = {w.lower() for w in (label.catchwords or [])}
+        if lk in keys:
+            candidates.append((clause, label, "fuzzy_topic", f"unconfirmed:{lk}"))
+            matched_clause_ids.add(clause.id)
+        elif lk_act in act_keys:
+            candidates.append((clause, label, "fuzzy_topic", f"unconfirmed:{lk_act}"))
+            matched_clause_ids.add(clause.id)
+        elif change_catch and len(change_catch & lcw) >= 2:
+            candidates.append((clause, label, "fuzzy_topic", "unconfirmed_catchwords:" + ",".join(sorted(change_catch & lcw))))
+            matched_clause_ids.add(clause.id)
+
+    # 3. Topic Fallback: Unanchored Clauses (Clauses with no matching label)
+    # High-precision: requires at least 2 distinct overlapping keywords from _LEGAL_TERMS
+    legal_change_catch = {w for w in change_catch if w in _LEGAL_TERMS}
+    if len(legal_change_catch) >= 2:
+        all_clauses = db.query(Clause).all()
+        for clause in all_clauses:
+            if clause.id in matched_clause_ids:
+                continue
+            doc_title = clause.document.title if clause.document else ""
+            clause_content = f"{doc_title} {clause.heading or ''} {clause.text or ''}".lower()
+            overlap = [w for w in legal_change_catch if re.search(rf"\b{re.escape(w)}\b", clause_content)]
+            if len(overlap) >= 2:
+                candidates.append((clause, None, "fuzzy_topic", "topic_catchwords:" + ",".join(sorted(overlap))))
+                matched_clause_ids.add(clause.id)
+
+    return candidates
+
+
+# --------------------------------------------------------------------------- #
+# Stage 2
+# --------------------------------------------------------------------------- #
+def _numbers(text: str) -> set[str]:
+    return {m.group(0) for m in _NUM_RE.finditer(text or "")}
+
+
+def _sentence_containing(text: str, token: str) -> str:
+    for sent in re.split(r"(?<=[.!?])\s+", text or ""):
+        if token in sent:
+            return sent.strip()
+    return ""
+
+
+def _diff_assess(label: Label | None, change: RegulatoryChange, match_type: str = "exact_citation", clause: Clause | None = None) -> dict:
+    baseline = (label.baseline_text or "").strip() if label else ""
+    new = (change.full_text or "").strip()
+
+    if label is None:
+        # Unanchored clause topic match: find verbatim sentence from change text
+        excerpt = ""
+        if change.catchwords:
+            for cw in change.catchwords:
+                excerpt = _sentence_containing(new, cw)
+                if excerpt:
+                    break
+        if not excerpt:
+            excerpt = (change.summary or new[:300])
+
+        clause_name = f"'{clause.heading}'" if (clause and clause.heading) else "this clause"
+        return {
+            "material": None,  # Calibrated Restraint: uncertain -> route to partner review
+            "severity": "low",
+            "reasoning": (
+                f"Topic-level relevance detected between regulatory change/ruling and {clause_name}. "
+                "This clause does not yet have a verified citation anchor. "
+                "Human review recommended to verify applicability and anchor with Tool 1."
+            ),
+            "changed_excerpt": excerpt,
+            "suggested_action": "Review clause in Document Library and confirm/anchor citation if applicable.",
+            "proposed_redline": "",
+            "method": "diff",
+        }
+
+    # Without an LLM we don't assert materiality on a weak (fuzzy) signal — we
+    # route it to a human. Numeric materiality is only trusted on exact hits.
+    if match_type.startswith("fuzzy"):
+        excerpt = ""
+        if change.catchwords:
+            for cw in change.catchwords:
+                excerpt = _sentence_containing(new, cw)
+                if excerpt:
+                    break
+        if not excerpt:
+            excerpt = (change.summary or new[:300])
+
+        return {
+            "material": None,
+            "severity": "low",
+            "reasoning": ("The change amends the same instrument this clause relies on, but a "
+                          "different or broader provision. A human should confirm relevance."),
+            "changed_excerpt": excerpt,
+            "suggested_action": "Human review: confirm whether this change affects this clause.",
+            "proposed_redline": "",
+            "method": "diff",
+        }
+
+    if not baseline:
+        return {
+            "material": None,  # uncertain -> route to human (calibration)
+            "severity": "low",
+            "reasoning": ("No baseline provision text was recorded for this clause, so a precise "
+                          "materiality check needs a human. Flagged because the clause cites a "
+                          "provision touched by this change."),
+            "changed_excerpt": (change.summary or new[:300]),
+            "suggested_action": "Human review: confirm whether the amended provision affects this clause.",
+            "proposed_redline": "",
+            "method": "diff",
+        }
+
+    base_nums, new_nums = _numbers(baseline), _numbers(new)
+    added, removed = new_nums - base_nums, base_nums - new_nums
+    if added or removed:
+        diff = added or removed
+        pref = sorted(t for t in diff if "%" in t or "$" in t)
+        token = (pref or sorted(diff))[0]
+        excerpt = _sentence_containing(new, token) or token
+        money_or_pct = any(("%" in t or "$" in t) for t in (added | removed))
+        return {
+            "material": True,
+            "severity": "high" if money_or_pct else "medium",
+            "reasoning": (f"Numeric terms changed (baseline had {sorted(base_nums)}, new text has "
+                          f"{sorted(new_nums)}). The clause relies on the prior figure."),
+            "changed_excerpt": excerpt,
+            "suggested_action": "Update the clause to reflect the new figure, then re-confirm the label.",
+            "proposed_redline": "",
+            "method": "diff",
+        }
+
+    if baseline != new:
+        return {
+            "material": None,
+            "severity": "low",
+            "reasoning": ("The provision text changed but no numeric terms differ; a human should "
+                          "confirm whether the wording change affects this clause."),
+            "changed_excerpt": new[:300],
+            "suggested_action": "Human review of the reworded provision.",
+            "proposed_redline": "",
+            "method": "diff",
+        }
+
+    return {
+        "material": False,
+        "severity": "none",
+        "reasoning": "No difference detected between the recorded baseline and the new provision text.",
+        "changed_excerpt": "",
+        "suggested_action": "No action needed.",
+        "proposed_redline": "",
+        "method": "diff",
+    }
+
+
+def assess_materiality(clause: Clause, label: Label | None, change: RegulatoryChange,
+                       match_type: str = "exact_citation", engine: str = "auto") -> dict:
+    client = get_client("tool3") if engine in ("auto", "llm") else None
+    if client is not None and label is not None:
+        citation = f"{label.instrument} {label.provision} {label.neutral_citation}".strip()
+        user = tool3_user(
+            clause_text=clause.text,
+            reliance_note=label.reliance_note,
+            baseline_text=label.baseline_text,
+            change_text=change.full_text,
+            citation=citation,
+        )
+        try:
+            data = client.chat_json(get_system_prompt("tool3"), user)
+            return {
+                "material": data.get("material"),
+                "severity": (data.get("severity") or "").lower() or "low",
+                "reasoning": (data.get("reasoning") or "").strip(),
+                "changed_excerpt": (data.get("changed_excerpt") or "").strip(),
+                "suggested_action": (data.get("suggested_action") or "").strip(),
+                "proposed_redline": (data.get("proposed_redline") or "").strip(),
+                "method": "llm",
+            }
+        except LLMError:
+            if engine == "llm":
+                raise
+            # auto -> fall back to deterministic diff
+    return _diff_assess(label, change, match_type, clause=clause)
+
+
+# --------------------------------------------------------------------------- #
+# Orchestration
+# --------------------------------------------------------------------------- #
+def generate_redline(clause: Clause, label: Label | None, change: RegulatoryChange,
+                     engine: str = "auto") -> str:
+    """Draft a proposed redline (never auto-applied). LLM if configured."""
+    client = get_client("tool3") if engine in ("auto", "llm") else None
+    citation = ""
+    if label:
+        citation = " ".join(x for x in [label.instrument, label.provision, label.neutral_citation] if x).strip()
+    if client is not None:
+        try:
+            data = client.chat_json(
+                get_system_prompt("tool3"),
+                redline_user(clause.text, change.summary or change.title,
+                             change.full_text[:1000], citation or "the cited law"),
+            )
+            redline = (data.get("proposed_redline") or "").strip()
+            if redline:
+                return redline
+        except LLMError:
+            pass
+    # Fallback: a human-review stub rather than a fabricated edit.
+    return ("[Redline needs an LLM or manual drafting] Review clause against: "
+            f"{change.title}. {change.summary}")
+
+
+def scan_change(db: Session, change: RegulatoryChange, engine: str = "auto") -> list[Match]:
+    """Run both stages for a change; (re)create Match rows. Idempotent per change.
+    
+    Includes:
+      - Stage 1: Direct citation collision & Act-level overlap
+      - Stage 1.5: Multi-hop Knowledge Graph ripple effects (definitions/case law)
+      - Stage 2: Grounded materiality assessment
+    """
+    db.query(Match).filter(Match.change_id == change.id).delete()
+    db.flush()
+
+    from ..graph import build_graph, find_ripple_effects
+    build_graph(db)
+
+    matches: list[Match] = []
+    direct_clause_ids: set[int] = set()
+
+    for clause, label, match_type, key in stage1_candidates(db, change):
+        direct_clause_ids.add(clause.id)
+        verdict = assess_materiality(clause, label, change, match_type=match_type, engine=engine)
+        m = Match(
+            clause_id=clause.id,
+            label_id=label.id if label else None,
+            change_id=change.id,
+            stage1_match_type=match_type,
+            stage1_key=key,
+            stage2_ran=True,
+            material=verdict["material"],
+            severity=verdict["severity"],
+            reasoning=verdict["reasoning"],
+            changed_excerpt=verdict["changed_excerpt"],
+            suggested_action=verdict["suggested_action"],
+            proposed_redline=verdict.get("proposed_redline", ""),
+            verdict_method=verdict["method"],
+            status="new",
+        )
+        db.add(m)
+        matches.append(m)
+
+    # --- Stage 1.5: Knowledge Graph Multi-Hop Ripple Effects ---
+    ripple_effects = find_ripple_effects(change.normalized_keys or [], max_hops=3)
+    for effect in ripple_effects:
+        if effect.clause_id in direct_clause_ids:
+            continue
+        path_str = " → ".join(effect.path_rels) if effect.path_rels else "DEPENDENCY"
+        m = Match(
+            clause_id=effect.clause_id,
+            label_id=None,
+            change_id=change.id,
+            stage1_match_type="graph_ripple",
+            stage1_key=f"ripple:{path_str}",
+            stage2_ran=False,  # Indirect dependencies always require human review
+            material=None,      # Calibration: uncertain -> needs human verification
+            severity="low",
+            reasoning=(
+                f"Indirect legal dependency identified via Knowledge Graph ({effect.hops}-hop path: {path_str}). "
+                f"Confidence: {effect.confidence:.0%}. Verify whether this regulatory change propagates "
+                f"through statutory definitions or judicial treatment to impact this clause."
+            ),
+            changed_excerpt=change.summary or "",
+            suggested_action="Review clause to ensure indirect statutory/case dependency is not compromised.",
+            proposed_redline="",
+            verdict_method="graph",
+            status="new",
+        )
+        db.add(m)
+        matches.append(m)
+
+    db.commit()
+    for m in matches:
+        db.refresh(m)
+    return matches
