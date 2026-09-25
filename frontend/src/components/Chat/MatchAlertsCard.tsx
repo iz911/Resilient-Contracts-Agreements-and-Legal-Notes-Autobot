@@ -38,7 +38,9 @@ export const MatchAlertsCard: React.FC<MatchAlertsCardProps> = ({
 
             {alert.changed_excerpt && (
               <div className="alert-grounding-quote">
-                <span className="quote-label">Triggering Law Excerpt (Verbatim):</span>
+                <span className="quote-label">
+                  {widget.illustrative ? "The change says (illustrative wording):" : "The change says:"}
+                </span>
                 <blockquote>"{alert.changed_excerpt}"</blockquote>
               </div>
             )}

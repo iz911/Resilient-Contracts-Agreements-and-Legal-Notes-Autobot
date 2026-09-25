@@ -118,7 +118,10 @@ def _execute_anchor_clause(params: Dict[str, Any], db: Session) -> Dict[str, Any
             provision=provision,
             normalized_key=norm_key,
             reliance_note=reliance_note,
-            baseline_text=target_clause.text[:300],
+            # The law's wording isn't known here. Recording the clause's own text as the baseline would make a
+            # later check compare the change against the clause rather than the law, so leave it empty: the
+            # comparator then asks a lawyer to compare the amended provision with the clause.
+            baseline_text=str(params.get("baseline_text") or "").strip(),
             method="chat_assisted",
             confidence=1.0,
             confirmed=False,  # Unconfirmed until partner reviews in workbench
@@ -216,7 +219,11 @@ def _execute_scan_or_triage(params: Dict[str, Any], db: Session) -> Dict[str, An
         alerts=alert_items,
         change_id=change.id,
         scan_result=scan_res_dict,
+        illustrative=change.source == "fixture",
     )
+
+    quoted = ("the illustrative wording of the demo change" if change.source == "fixture"
+              else "the wording of the change")
 
     if matches:
         highest_severity = "high" if any(m.severity == "high" for m in matches) else "medium"
@@ -224,7 +231,7 @@ def _execute_scan_or_triage(params: Dict[str, Any], db: Session) -> Dict[str, An
             f"⚡ **Regulatory Radar Ingestion Complete:** `{change.title}`\n\n"
             f"- **Collisions Detected:** {len(matches)} clause(s) impacted ({len(material_matches)} material)\n"
             f"- **Highest Severity:** `{highest_severity.upper()}`\n\n"
-            "Below are the grounded alerts. Each alert includes the **verbatim gazette quotation** that triggered the finding."
+            f"Below are the grounded alerts. Each alert quotes {quoted} that triggered it."
         )
     else:
         reply = (

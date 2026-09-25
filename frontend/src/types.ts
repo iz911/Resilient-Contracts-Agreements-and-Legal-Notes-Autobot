@@ -179,6 +179,8 @@ export interface FixtureInfo {
   title: string;
   published_date: string;
   source_ref: string;
+  /** The wording is written for the demo, not quoted from the gazette. */
+  illustrative?: boolean;
 }
 
 export interface SourcesResponse {
@@ -288,6 +290,8 @@ export interface MatchAlertsWidget {
   alerts: MatchAlertItem[];
   change_id?: number;
   scan_result?: ScanResult;
+  /** A demo change: its wording is written for the demo, not quoted from the gazette. */
+  illustrative?: boolean;
 }
 
 export type ChatWidget = ParamTableWidget | HandoffWidget | MatchAlertsWidget;

@@ -35,14 +35,15 @@ Keystone executes three core legal-tech functions:
   - `citation_type`: `statute`, `subsidiary_legislation`, or `case`.
   - `instrument`: Name of the Act or Case (e.g., *Goods and Services Tax Act 1993*).
   - `provision`: Specific section or rule (e.g., *s 16*).
-  - `baseline_text`: Verbatim snapshot of the law at the time of drafting.
+  - `baseline_text`: The wording of the law when the clause was anchored, used to detect later drift. For a real template, record the provision's actual text. In the demo templates it is a short summary written for the demo, not the statute's wording.
   - `reliance_note`: Rationale explaining *how* and *why* the clause relies on this law.
 - **Human-in-the-Loop Rule:** All auto-generated labels are saved in an **unconfirmed** state (`confirmed = False`). They only become active when confirmed by a lawyer.
+- **Anchoring by hand through the assistant:** The assistant doesn't know the law's wording, so it records no baseline text (it never records the clause's own wording in its place). A later check then asks a lawyer to compare the amended provision with the clause.
 
 ### Function 2: Scan Regulatory Radar (Gazette & Circular Ingestion)
 - **Purpose:** Monitors incoming Singapore regulatory amendments, statutory changes, MAS/MOM circulars, and judicial rulings.
 - **Sources Supported:**
-  - Pre-packaged Singapore Fixtures (e.g., GST 2024 rate hike, PDPA penalty cap increase, Retirement Age 2026, Employment Act Part IV).
+  - Pre-packaged Singapore demo changes (e.g., GST 2024 rate hike, PDPA penalty cap increase, Retirement Age 2026, Employment Act Part IV). They are **illustrative**: each is based on a real amendment, but its wording is written for the demo, not quoted from the gazette.
   - Pasted text from legal gazettes or ministry press releases.
   - Judicial rulings with court treatment analysis (`OVERRULED_BY`, `DISTINGUISHED_BY`).
   - Web URLs (when online mode is configured).
@@ -52,8 +53,8 @@ Keystone executes three core legal-tech functions:
 - **Outputs:**
   - Materiality classification (`material = True`, `False`, or `None` for human review).
   - Severity assessment (`high`, `medium`, `low`, or `none`).
-  - **Verbatim citation excerpt:** Exact quotation from the gazette trigger sentence.
-  - Proposed redline track-changes draft.
+  - **Grounding excerpt:** The sentence of the change that triggered the alert, quoted word for word from the text Keystone was given. For a demo change that text is illustrative, and the quote is labelled *"The change says (illustrative wording)"*.
+  - Proposed redline, drafted only when an AI model is configured for Tool 3. Without one, Keystone says no wording was drafted rather than inventing any. Approving a redline records the decision; Keystone never edits a template itself.
 
 ---
 
@@ -95,7 +96,7 @@ When you use the assistant to auto-generate clause labels:
 
 #### 2. Alerts Deck Box Focus Highlight (`Open Alerts Deck in Workbench →`)
 When you run regulatory radar scanning or impact triage via the assistant:
-1. Keystone detects collisions, extracts verbatim statutory excerpts, and displays an **Impact Triage Findings** card in the chat stream.
+1. Keystone detects collisions, quotes the sentence of the change that triggered each alert, and displays an **Impact Triage Findings** card in the chat stream. For a demo change, the quotes are labelled as illustrative wording.
 2. Clicking **`[Open Alerts Deck in Workbench →]`**:
    - **Seamless Data Hydration:** Transmits the scan results directly to the Workbench state, populating the Alerts Deck with all actionable and non-material matches.
    - **Smooth Auto-Scroll:** Automatically scrolls the screen to center the **Regulatory Alerts (Triage Deck)** panel.
@@ -138,20 +139,22 @@ Directly below the Stepper, this intelligent action bar continuously evaluates s
 - **Document Selector:** Switch between contracts (e.g., *Master Services Agreement*, *Standard Employment Agreement*).
 - **Upload Button (`+ Upload Document`):** Ingest Word (`.docx`) or PDF contracts with automatic heading detection, bold recognition, and preview verification.
 - **Direct Confirmation:** Click the checkmark icon on any unconfirmed label chip to verify it directly without opening modals.
+- **Anchor Proposals:** In the `✎ Anchor / Edit Law` dialog, each proposal says how it was found: *Cited in the clause itself* (the offline citation parser found it in the clause's wording) or *Suggested by AI* (a configured model proposed it). Neither counts until you accept and confirm it.
+- **`View Alert →` Link:** Under a flagged clause (`⚠ Material Hit` / `⚠ Needs Review`), jumps to the Alerts Deck (Tool ③).
 - **Stepped Flow Navigation:** In Stepped Flow mode, a bottom banner lets you advance: `Proceed to Tool ②: Regulatory Radar →`.
 
 #### Tool ②: Regulatory Radar (Gazette & Ruling Ingestion)
 - **Role:** Ingests incoming Singapore gazettes, circulars, and judicial rulings to test for collisions.
 - **Sources Supported:**
-  - *Statutory Gazette:* Select test fixtures (`gst-2024`, `pdpa-penalties`, `employment-partiv-2025`, `moneylenders-unrelated`) or paste gazette text.
-  - *Judicial Ruling Tab (⚖ Judicial Watch):* Paste court judgments or enter neutral citations (e.g. `[2022] SGHC 264 - Invenpro BV v Samsung Electronics`) to audit precedent treatments (`OVERRULED_BY`, `DISTINGUISHED_BY`).
+  - *Statutory Gazette:* Select a demo change (`gst-2024`, `retirement-2026`, `pdpa-penalties`, `employment-partiv-2025`, `moneylenders-unrelated`) or paste gazette text. Demo changes are marked *Illustrative*: their wording is written for the demo, not quoted from the gazette.
+  - *Judicial Ruling Tab (⚖ Judicial Watch):* Paste court judgments or enter neutral citations (e.g. the fictional `[2099] SGHC 999 - Example Pte Ltd v Sample Pte Ltd`) to audit precedent treatments (`OVERRULED_BY`, `DISTINGUISHED_BY`). The offline citator records no case treatments, so none are shown until a real citator is connected.
   - *URL Ingestion:* Fetch public gazettes from official portals.
 - **Stepped Scanning & Graph Audit Pipeline:**
   - Clicking **`⚡ Scan Templates for Impact`** executes a calibrated multi-stage legal audit:
     - *Step 1/3 (Extraction):* Parses statutory sections, subsidiary legislation, and substantive legal terms.
     - *Step 2/3 (Graph Traversal):* Traverses the 3-Layer Contingency Graph across multi-hop ripple paths.
     - *Step 3/3 (Materiality & Grounding):* Evaluates clause impacts with verbatim citation grounding.
-- **Rich Diagnostic Audit Card:** Displays source classification, deterministic join keys (`statute:...` or `case:...`), and catchword tags.
+- **Rich Diagnostic Audit Card:** Displays source classification (a demo change shows as *Demo Change (illustrative wording)*), deterministic join keys (`statute:...` or `case:...`), and catchword tags.
 - **Stepped Flow Navigation:** In Stepped Flow mode, offers `← Back to Tool ①: Precedents` and `Proceed to Tool ③: Alerts Deck →`.
 
 #### Tool ③: Impact & Redline Deck (Triage & Partner Alerts)
@@ -159,12 +162,13 @@ Directly below the Stepper, this intelligent action bar continuously evaluates s
 - **Template Scope Banner:** Displays an instant status tag above the alerts deck:
   - `✓ Unaffected`: Confirms your currently viewed template has zero collisions from the scanned change.
   - `⚠ Impact Detected`: Highlights when your active template is directly impacted.
-- **Verbatim Grounding Excerpt:** Always quotes the exact triggering sentence from the gazette or court judgment (`changed_excerpt`).
-- **Ripple Badge:** Indicates if the match occurred via multi-hop graph dependency.
+- **Grounding Excerpt (`The change says:`):** Always quotes the triggering sentence word for word from the change or court judgment Keystone was given (`changed_excerpt`). For a demo change the label reads *The change says (illustrative wording)*.
+- **Reasoning:** States the figures in plain words where a figure changed (e.g. *"The clause relies on 8%; the change brings in 9%."*).
+- **Ripple Badge:** Indicates if the match occurred via multi-hop graph dependency. The reasoning says which links were followed (a definition, a cross-reference, ...) and how many steps; it gives no confidence percentage.
 - **Actions:**
-  - *View Redline:* Inspect side-by-side proposed draft amendment with track-changes styling.
+  - *Draft Redline / View Redline:* With an AI model configured for Tool 3, shows the current clause beside the proposed wording, with **Approve the redline** and **Reject**. Approving records the decision; Keystone never edits the template. Without a model, the dialog says no wording was drafted and offers only **Close**.
   - *Notify Owner:* Preview and send email alerts to the responsible partner.
-  - *Dismiss / Acknowledge:* Manage alert workflow states.
+  - *✓ Approve / Dismiss:* Record a lawyer's decision on the alert. Approving doesn't change the template.
 - **Stepped Flow Navigation:** In Stepped Flow mode, offers `← Back to Tool ②: Regulatory Radar`.
 
 ### Top Bar Tools

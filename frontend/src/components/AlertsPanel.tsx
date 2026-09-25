@@ -140,7 +140,7 @@ export const AlertsPanel: React.FC<Props> = ({
             <span className="focus-badge">🎯 FOCUS</span>
             <div className="focus-text">
               <strong>Reviewing Impact Triage Deck:</strong>{" "}
-              {activeAlerts.length} actionable alert(s) detected. Inspect verbatim excerpts, redlines, and notify partners below.
+              {activeAlerts.length} actionable alert(s) detected. Read the quoted wording of the change, review any redlines, and notify partners below.
             </div>
           </div>
           {onClearHighlight && (

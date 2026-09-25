@@ -40,7 +40,7 @@ Rather than relying on generic AI summaries or keyword search, Keystone models a
 
 1. **Citation & Contingency Graph (Tool 1):** Ingests firm templates and anchors every clause to the specific statutory provision, regulation, or case precedent it depends on (`normalized_key`), capturing a baseline snapshot of the law when drafted and an explicit reliance rationale.
 2. **Dual Regulatory & Judicial Radar (Tool 2):** Scans gazettes, ministry circulars, and judicial court judgments (Tool 2A Statutory Watch + Tool 2B Judicial Watch), identifying statutory amendments and case law treatments (`OVERRULED_BY`, `DISTINGUISHED_BY`).
-3. **Calibrated Impact Engine & Ripple Traversal (Tool 3):** Performs a 2-stage match (cheap citation collision &rarr; deep materiality assessment) combined with **multi-hop BFS graph traversal (up to 3 hops)** to detect indirect definitional impacts. Quotes the verbatim amendment sentence and drafts a proposed redline.
+3. **Calibrated Impact Engine & Ripple Traversal (Tool 3):** Performs a 2-stage match (cheap citation collision &rarr; deep materiality assessment) combined with **multi-hop BFS graph traversal (up to 3 hops)** to detect indirect definitional impacts. Quotes, word for word, the sentence of the change that triggered each alert and, when an AI model is configured, drafts a proposed redline for a lawyer to approve.
 4. **Conversational Assistant & Interactive Dual View:** Offers both a **simple conversational assistant** (with intent classification, parameter slot-filling forms, and guide-grounded FAQ) and a **deep audit workbench** with seamless focus handoffs.
 5. **Document Ingestion Pipeline (`.docx` / `.pdf`):** Ingests real contract templates with heading detection, bold recognition, table extraction, and a human-in-the-loop preview gate before committing.
 6. **Targeted Escalation & Human-in-the-Loop:** Instantly emails the **specific partner who owns the affected template**, provides browser-native audio read-aloud briefings, and strictly requires explicit partner sign-off before any changes touch a template.
@@ -97,7 +97,7 @@ Rather than relying on generic AI summaries or keyword search, Keystone models a
 │  DOWNSTREAM PROPAGATION & RESILIENCE UX                                          │
 │  1. Live UI Light-Up: Affected clauses pulse red in side-by-side table           │
 │  2. Partner Email Routing: Dispatches tailored briefing to clause OWNER          │
-│  3. Proposed Redline Diff: Generates track-changes draft (NEVER auto-applied)    │
+│  3. Proposed Redline: drafted by an AI model if set up (NEVER auto-applied)      │
 │  4. Generative Audio (TTS): Web Speech API briefing for rapid audio intake       │
 └──────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -155,13 +155,13 @@ The full side-by-side verification workbench:
 | **Document Library** | Left Pane (~60%) | **Side-by-side precedent table:** Contract clauses on the left, contingent statutory provisions on the right with verified checkmarks and responsible partner tags. Includes `.docx`/`.pdf` upload with preview review gate. |
 | **Regulatory Radar & Citator** | Top Right (~40%) | Tabbed radar to ingest statutory gazettes, circulars, or judicial court judgments (`OVERRULED_BY`, `DISTINGUISHED_BY`). |
 | **3-Layer Knowledge Graph** | Right Tab | Visual graph explorer displaying intra-statutory and cross-statute dependencies with multi-hop BFS ripple traversal and Obsidian Markdown export. |
-| **Alerts & Triage Deck** | Bottom Right | Grounded alert cards showing verbatim gazette quotes, impact severity, suggested actions, partner email dispatch, track-changes redline, and audio TTS. |
+| **Alerts & Triage Deck** | Bottom Right | Grounded alert cards quoting the wording of the change that triggered them, with impact severity, suggested actions, partner email dispatch, proposed redline (with an AI model), and audio TTS. |
 
 ---
 
 ## ⚡ Interactive Walkthrough (How to Explore the Tool)
 
-Once the application is running, you can explore the end-to-end resilience workflow using the pre-packaged Singapore legal fixtures:
+Once the application is running, you can explore the end-to-end resilience workflow using the pre-packaged Singapore demo changes. Each is based on a real amendment, but its wording is **illustrative**, written for the demo rather than quoted from the gazette, and the interface labels it so.
 
 1. **Inspect Precedent Clauses (Left Pane):**  
    Open the **Master Services Agreement**. Notice that **Clause 5.3 (Fees & GST)** is anchored to the *Goods and Services Tax Act*, recording that it relies on the prior 8% rate with a verified checkmark.
@@ -170,28 +170,30 @@ Once the application is running, you can explore the end-to-end resilience workf
 3. **Observe the Light-Up:**  
    Clause 5.3 on the left table immediately **pulses bright red**. An actionable alert card appears in the Triage Deck on the right.
 4. **Inspect the Grounded Alert:**  
-   Notice the alert doesn't just give a vague summary; it quotes the **exact sentence from the gazette notification**:  
+   Notice the alert doesn't just give a vague summary; it quotes the **sentence of the change that triggered it**, labelled *"The change says (illustrative wording)"* because this is a demo change:  
    > *"With effect from 1 January 2024, the rate of tax chargeable on a taxable supply of goods or services is increased from 8% to 9%."*
+
+   The reasoning states the figures plainly: *"The clause relies on 8%; the change brings in 9%."*
 5. **Test the Precision Control (No Crying Wolf):**  
    Select the **"Moneylenders Act interest caps revised"** fixture and click Scan.  
    **Result:** Zero clauses light up. Keystone only alerts when a clause's underlying legal foundation has actually shifted.
 6. **Execute Partner Action:**  
    - Click **✉ Email Owner** to see the structured briefing routed directly to Daniel Lim.
-   - Click **View Redline** to inspect the proposed amendment diff.
+   - Click **Draft Redline**. With an AI model configured for Tool 3, Keystone shows the clause beside proposed wording, which a lawyer can approve or reject; approving records the decision, and Keystone never edits the template itself. Without a model, the dialog says no wording was drafted rather than inventing any.
    - Click **🔊 Read Aloud (TTS)** to hear the browser speak the audio summary.
 
 ---
 
-## 🧪 Acceptance Test Suite (Ground Truth Fixtures)
+## 🧪 Acceptance Test Suite (Illustrative Demo Fixtures)
 
-Keystone comes pre-loaded with 5 Singapore legal fixtures under `backend/data/fixtures/`:
+Keystone comes pre-loaded with 5 Singapore demo changes under `backend/data/fixtures/`. Each is based on a real amendment, but its wording is written for the demo, not quoted from the gazette: treat the fixtures as illustrative test inputs, not as statements of the law. Likewise, the `baseline_text` recorded for the demo templates' anchors is a short summary written for the demo, not the statute's wording.
 
 | Fixture ID | Instrument & Change | Target Document & Clause | Grounding & Materiality Behavior |
 |---|---|---|---|
 | `gst-2024` | GST rate 8% &rarr; 9% | **MSA Clause 5.3 (Fees & GST)** | **Material (High)**. Excerpt: *"rate of tax chargeable... increased from 8% to 9%"*. |
 | `retirement-2026` | Retirement age 63 &rarr; 64, re-emp 68 &rarr; 69 | **Employment Agmt Clause 12.0** | **Material (Medium)**. Excerpt: *"minimum retirement age is raised from 63 to 64 years"*. |
 | `pdpa-penalties` | PDPA max penalty raised to 10% turnover | **MSA Clause 13.0 (s 48)** | **Material (High)** on penalty clause; **Uncertain / Needs Review** on consent & protection clauses (calibration). |
-| `employment-partiv-2025` | Part IV salary cap $2,600 &rarr; $2,900 | **Employment Agmt Clause 3.1** | **Material (High)** on salary threshold clause; **Uncertain** on working hours clause. |
+| `employment-partiv-2025` | Part IV salary cap $2,600 &rarr; $2,900 | **Employment Agmt Clause 3.1** | **Material (High)** on salary threshold clause; **Uncertain** on termination notice clause (s 10). |
 | `moneylenders-unrelated` | Moneylenders Act cap revised | **None (0 matches)** | **Precision control**: Proves the system does not produce false positives. |
 
 ---

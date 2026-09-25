@@ -160,7 +160,7 @@ export const ChangeConsole: React.FC<Props> = ({
 
         {tab === "fixture" && (
           <div className="fixture-selector">
-            <label className="field-label" htmlFor="fixture-select">Select Singapore Regulatory Instrument:</label>
+            <label className="field-label" htmlFor="fixture-select">Select a Demo Change:</label>
             <select
               id="fixture-select"
               value={selectedFixtureId}
@@ -178,6 +178,11 @@ export const ChangeConsole: React.FC<Props> = ({
               <div className="fixture-meta-box">
                 <div><strong>Source Ref:</strong> {selectedFixture.source_ref}</div>
                 <div><strong>Published:</strong> {selectedFixture.published_date}</div>
+                {selectedFixture.illustrative && (
+                  <div style={{ marginTop: "4px", fontStyle: "italic" }}>
+                    Illustrative: the wording of each demo change is written for the demo, not quoted from the gazette.
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -299,7 +304,13 @@ export const ChangeConsole: React.FC<Props> = ({
             <div className="diagnostic-meta-box">
               <div className="diagnostic-meta-row">
                 <strong>Source:</strong>
-                <span>{lastScanResult.change.source === "judgment" ? "⚖ Court Precedent / Judicial Ruling" : "📜 Regulatory Gazette / Circular"}</span>
+                <span>
+                  {lastScanResult.change.source === "judgment"
+                    ? "⚖ Court Precedent / Judicial Ruling"
+                    : lastScanResult.change.source === "fixture"
+                    ? "🧪 Demo Change (illustrative wording)"
+                    : "📜 Regulatory Gazette / Circular"}
+                </span>
               </div>
               {lastScanResult.change.normalized_keys && lastScanResult.change.normalized_keys.length > 0 && (
                 <div className="diagnostic-meta-row">
@@ -350,6 +361,11 @@ export const ChangeConsole: React.FC<Props> = ({
                   overflowY: "auto",
                 }}
               >
+                {lastScanResult.change.source === "fixture" && (
+                  <div style={{ fontFamily: "var(--font-sans)", fontSize: "0.7rem", fontWeight: 700, textTransform: "uppercase", color: "#6c757d", marginBottom: "4px" }}>
+                    Illustrative wording, written for the demo
+                  </div>
+                )}
                 {lastScanResult.change.full_text}
               </div>
             )}

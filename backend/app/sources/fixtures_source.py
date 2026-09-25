@@ -36,6 +36,8 @@ class FixturesSource(Source):
                 "title": data.get("title", path.stem),
                 "published_date": data.get("published_date", ""),
                 "source_ref": data.get("source_ref", ""),
+                # The wording of every demo change is written for the demo, not quoted from the gazette.
+                "illustrative": True,
             })
         return out
 

@@ -47,8 +47,9 @@ TUTORIAL_STEPS: list[TutorialStep] = [
         title="Step 3: Observe the Light-Up",
         instruction=(
             "Clause 5.3 now **pulses red** in the left table. An actionable alert card appears "
-            "in the Triage Deck. Notice the alert quotes the **exact gazette sentence**: "
-            "*'the rate of tax chargeable... is increased from 8% to 9%.'*"
+            "in the Triage Deck. Notice the alert quotes the **wording of the change** that triggered it: "
+            "*'the rate of tax chargeable... is increased from 8% to 9%.'* "
+            "(The demo change's wording is illustrative, written for the demo, not quoted from the gazette.)"
         ),
         target_component="AlertsPanel",
         required_action="view_match",

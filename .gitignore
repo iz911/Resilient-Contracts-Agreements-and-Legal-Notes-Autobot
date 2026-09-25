@@ -39,3 +39,6 @@ Thumbs.db
 
 # Generated audio
 backend/data/audio/
+
+# Private working notes
+PORTING-TO-OPEN-SOURCE.md

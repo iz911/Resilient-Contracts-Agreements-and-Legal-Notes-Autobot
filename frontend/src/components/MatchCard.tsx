@@ -92,6 +92,9 @@ export const MatchCard: React.FC<Props> = ({
     return <span className="alert-verdict-pill pill-none">✓ Not Material</span>;
   };
 
+  // Demo changes are written for the demo, so their wording must never be presented as the gazette's.
+  const illustrative = match.change?.source === "fixture";
+
   const cardSeverityClass =
     match.material === true
       ? match.severity === "high"
@@ -146,7 +149,7 @@ export const MatchCard: React.FC<Props> = ({
       {match.changed_excerpt && (
         <div className="alert-grounding-quote">
           <div style={{ fontSize: "0.7rem", fontWeight: 700, textTransform: "uppercase", color: "#6c757d", marginBottom: "2px" }}>
-            Grounding Quote from Gazette / Amendment:
+            {illustrative ? "The change says (illustrative wording):" : "The change says:"}
           </div>
           "{match.changed_excerpt}"
         </div>
@@ -210,7 +213,7 @@ export const MatchCard: React.FC<Props> = ({
               onClick={() => handleUpdateStatus("applied")}
               disabled={loadingStatus}
               style={{ fontSize: "0.72rem", padding: "4px 8px", color: "#166534" }}
-              title="Mark as Approved/Applied"
+              title="Record that a lawyer approved this alert. Keystone never edits a template itself."
             >
               ✓ Approve
             </button>

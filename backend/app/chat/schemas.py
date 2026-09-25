@@ -66,6 +66,8 @@ class MatchAlertsWidget(BaseModel):
     alerts: List[MatchAlertItem]
     change_id: Optional[int] = None
     scan_result: Optional[Dict[str, Any]] = None
+    # True when the change is a demo change, whose wording is written for the demo, not quoted from the gazette.
+    illustrative: bool = False
 
 
 class ChatResponse(BaseModel):

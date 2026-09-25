@@ -1,8 +1,10 @@
+import contextvars
+
 import pytest
 from app.db import SessionLocal, init_db
 from app.seed import reset_and_seed
 from app.models import GraphEdge
-from app.graph import build_graph, find_ripple_effects, export_graph_to_md
+from app.graph import build_graph, find_ripple_effects, export_graph_to_md, get_graph
 
 
 def test_knowledge_graph_build():
@@ -44,3 +46,15 @@ def test_multi_hop_ripple_effects():
         assert "3.1" in clause_refs  # Emp Agmt Clause 3.1 relies on s 35
     finally:
         db.close()
+
+
+def test_graphs_are_per_request():
+    """A graph built in one request is invisible to another, even on the same server thread."""
+    reset_and_seed()
+    db = SessionLocal()
+    try:
+        built = contextvars.Context().run(lambda: build_graph(db).get_stats()["nodes"])
+    finally:
+        db.close()
+    assert built > 0
+    assert contextvars.Context().run(lambda: get_graph().get_stats()["nodes"]) == 0

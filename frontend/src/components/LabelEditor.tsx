@@ -213,7 +213,7 @@ export const LabelEditor: React.FC<Props> = ({ clause, onClose, onUpdated }) => 
                           <div style={{ fontSize: "0.75rem", color: "#5e6673" }}>{prop.reliance_note}</div>
                         )}
                         <div style={{ fontSize: "0.7rem", color: "#8993a4" }}>
-                          Confidence: {Math.round((prop.confidence || 0.8) * 100)}% · Method: {prop.method || "regex"}
+                          {prop.method === "llm" ? "Suggested by AI" : "Cited in the clause itself"}
                         </div>
                       </div>
                       <div style={{ display: "flex", gap: "6px" }}>

@@ -93,7 +93,7 @@ export const NextBestActionBanner: React.FC<Props> = ({
           <div className="nba-message">
             <strong>Regulatory Collision:</strong> {materialAlertsCount} clause
             {materialAlertsCount > 1 ? "s" : ""} in "<em>{documentTitle}</em>"{" "}
-            directly conflict with the amended law. Review verbatim quotes and proposed redlines.
+            directly conflict with the amended law. Review the quoted wording of the change and any proposed redlines.
           </div>
         </div>
 

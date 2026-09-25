@@ -266,7 +266,7 @@ export default function App() {
     setWorkflowStep(3);
     setHighlightedAlertsDeck(true);
     setAssistantDirective({
-      message: `Reviewing impact findings for "${widget?.change_title || "scanned change"}". Inspect verbatim excerpts and proposed redlines below.`,
+      message: `Reviewing impact findings for "${widget?.change_title || "scanned change"}". Read the quoted wording of the change and any proposed redlines below.`,
       step: 3,
     });
 
@@ -435,7 +435,7 @@ export default function App() {
                   matchedClauseIds={matchedSet}
                   matches={matches}
                   onOpenLabelEditor={(c) => setEditingClause(c)}
-                  onSelectMatch={() => {}}
+                  onSelectMatch={() => handleSelectStep(3)}
                   onConfirmLabel={handleConfirmLabelDirect}
                   onOpenUpload={() => setUploadModalOpen(true)}
                   highlightedClauseId={highlightedClauseId}
@@ -487,7 +487,7 @@ export default function App() {
                 matchedClauseIds={matchedSet}
                 matches={matches}
                 onOpenLabelEditor={(c) => setEditingClause(c)}
-                onSelectMatch={() => {}}
+                onSelectMatch={() => handleSelectStep(3)}
                 onConfirmLabel={handleConfirmLabelDirect}
                 onOpenUpload={() => setUploadModalOpen(true)}
                 highlightedClauseId={highlightedClauseId}

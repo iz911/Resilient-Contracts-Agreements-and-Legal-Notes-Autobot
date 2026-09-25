@@ -89,12 +89,14 @@ def test_chat_anchor_creates_unconfirmed_labels_and_handoff():
         label = db.query(Label).filter(Label.clause_id == clause.id, Label.provision == "s 16").first()
         assert label is not None
         assert label.confirmed is False  # Mandatory Principle A compliance!
+        # The clause's own wording must never be recorded as the law's baseline.
+        assert label.baseline_text == ""
     finally:
         db.close()
 
 
 def test_chat_scan_returns_grounded_excerpts():
-    """Principle B: Scan alerts returned to chat MUST include verbatim gazette quotations."""
+    """Principle B: Scan alerts returned to chat MUST quote the wording of the change that triggered them."""
     db = SessionLocal()
     try:
         params = {
@@ -105,9 +107,12 @@ def test_chat_scan_returns_grounded_excerpts():
 
         res = execute_chat_action("scan_regulatory", params, db)
         assert "⚡" in res["reply"]
+        assert "illustrative" in res["reply"]
+        assert "gazette" not in res["reply"].lower()
         widget = res["widget"]
         assert widget is not None
         assert widget["type"] == "match_alerts"
+        assert widget["illustrative"] is True  # a demo change: its wording is not the gazette's
         assert widget["total_matches"] >= 1
 
         # Check verbatim quote grounding

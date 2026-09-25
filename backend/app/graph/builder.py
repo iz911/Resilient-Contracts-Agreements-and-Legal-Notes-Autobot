@@ -12,6 +12,8 @@ Intra-statutory dependencies (e.g. s 35 depends on s 2 definitions):
 """
 from __future__ import annotations
 
+from contextvars import ContextVar
+
 import networkx as nx
 from sqlalchemy.orm import Session
 
@@ -169,15 +171,24 @@ class GraphManager:
         }
 
 
-# Module-level singleton
-_manager = GraphManager()
+# One graph per request, never shared. A single module-level graph rebuilt on every request let two
+# requests running at once (FastAPI runs these endpoints on a thread pool) read each other's half-built
+# graph, and on a shared server one user's clauses could appear in another's results.
+_current: ContextVar[GraphManager | None] = ContextVar("keystone_graph", default=None)
 
 
 def build_graph(db: Session) -> GraphManager:
-    """Rebuild and return the graph manager."""
-    _manager.build_from_db(db)
-    return _manager
+    """Build a fresh graph from the database and make it this request's current graph."""
+    manager = GraphManager()
+    manager.build_from_db(db)
+    _current.set(manager)
+    return manager
 
 
 def get_graph() -> GraphManager:
-    return _manager
+    """The graph built earlier in this request (an empty one if none was built)."""
+    manager = _current.get()
+    if manager is None:
+        manager = GraphManager()
+        _current.set(manager)
+    return manager

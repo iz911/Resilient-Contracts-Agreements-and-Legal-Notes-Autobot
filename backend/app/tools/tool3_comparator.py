@@ -23,7 +23,18 @@ from ..llm import LLMError, get_client
 from ..llm.prompts import get_system_prompt, redline_user, tool3_user
 from ..models import Clause, Label, Match, RegulatoryChange
 
-_NUM_RE = re.compile(r"\$?\d[\d,]*(?:\.\d+)?%?")
+# Commas only inside a number, so "2024," at the end of a phrase reads as 2024.
+_NUM_RE = re.compile(r"\$?\d(?:[\d,]*\d)?(?:\.\d+)?%?")
+
+# For describing figures in words: amounts keep "million"/"billion", and dates, the years in the names of
+# Acts and section numbers are left out, so "from 1 July 2026 ... raised from 63 to 64" reads as 64.
+_FIGURE_RE = re.compile(r"\$?\d(?:[\d,]*\d)?(?:\.\d+)?(?:%|\s+(?:million|billion))?", re.I)
+_NOT_A_FIGURE_RE = re.compile(
+    r"\b(?:\d{1,2}\s+)?(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}\b"
+    r"|\b(?:Act|Regulations?|Rules|Order|Code)\s+(?:19|20)\d{2}\b"
+    r"|\b(?:section|sections|s|ss|reg|regulation|rule|para|paragraph|part)\.?\s+\d+[A-Z]*\b",
+    re.I,
+)
 
 
 # --------------------------------------------------------------------------- #
@@ -134,12 +145,11 @@ def _diff_assess(label: Label | None, change: RegulatoryChange, match_type: str 
             "material": None,  # Calibrated Restraint: uncertain -> route to partner review
             "severity": "low",
             "reasoning": (
-                f"Topic-level relevance detected between regulatory change/ruling and {clause_name}. "
-                "This clause does not yet have a verified citation anchor. "
-                "Human review recommended to verify applicability and anchor with Tool 1."
+                f"The change touches the same subject as {clause_name}, which isn't anchored to any law yet. "
+                "A lawyer should check whether it applies, and anchor the clause if it does."
             ),
             "changed_excerpt": excerpt,
-            "suggested_action": "Review clause in Document Library and confirm/anchor citation if applicable.",
+            "suggested_action": "Read the clause in the Document Library and anchor it to the law it relies on.",
             "proposed_redline": "",
             "method": "diff",
         }
@@ -159,10 +169,10 @@ def _diff_assess(label: Label | None, change: RegulatoryChange, match_type: str 
         return {
             "material": None,
             "severity": "low",
-            "reasoning": ("The change amends the same instrument this clause relies on, but a "
-                          "different or broader provision. A human should confirm relevance."),
+            "reasoning": ("The change amends the Act this clause relies on, but a different or broader "
+                          "provision. A lawyer should confirm whether it matters here."),
             "changed_excerpt": excerpt,
-            "suggested_action": "Human review: confirm whether this change affects this clause.",
+            "suggested_action": "Confirm whether this change affects the clause.",
             "proposed_redline": "",
             "method": "diff",
         }
@@ -171,11 +181,10 @@ def _diff_assess(label: Label | None, change: RegulatoryChange, match_type: str 
         return {
             "material": None,  # uncertain -> route to human (calibration)
             "severity": "low",
-            "reasoning": ("No baseline provision text was recorded for this clause, so a precise "
-                          "materiality check needs a human. Flagged because the clause cites a "
-                          "provision touched by this change."),
+            "reasoning": ("The clause cites a provision this change touches, but the wording of the law "
+                          "when the clause was drafted wasn't recorded, so a lawyer needs to compare them."),
             "changed_excerpt": (change.summary or new[:300]),
-            "suggested_action": "Human review: confirm whether the amended provision affects this clause.",
+            "suggested_action": "Compare the amended provision with the clause.",
             "proposed_redline": "",
             "method": "diff",
         }
@@ -183,7 +192,8 @@ def _diff_assess(label: Label | None, change: RegulatoryChange, match_type: str 
     base_nums, new_nums = _numbers(baseline), _numbers(new)
     added, removed = new_nums - base_nums, base_nums - new_nums
     if added or removed:
-        diff = added or removed
+        # Quote the sentence with the new figure, not one that merely shares a digit with a date or an Act's year.
+        diff = (_figures(new) - _figures(baseline)) or added or removed
         pref = sorted(t for t in diff if "%" in t or "$" in t)
         token = (pref or sorted(diff))[0]
         excerpt = _sentence_containing(new, token) or token
@@ -191,10 +201,9 @@ def _diff_assess(label: Label | None, change: RegulatoryChange, match_type: str 
         return {
             "material": True,
             "severity": "high" if money_or_pct else "medium",
-            "reasoning": (f"Numeric terms changed (baseline had {sorted(base_nums)}, new text has "
-                          f"{sorted(new_nums)}). The clause relies on the prior figure."),
+            "reasoning": _figures_reasoning(clause.text if clause else "", baseline, new, added, removed),
             "changed_excerpt": excerpt,
-            "suggested_action": "Update the clause to reflect the new figure, then re-confirm the label.",
+            "suggested_action": "Update the clause to the new figure, then confirm its anchor again.",
             "proposed_redline": "",
             "method": "diff",
         }
@@ -203,10 +212,10 @@ def _diff_assess(label: Label | None, change: RegulatoryChange, match_type: str 
         return {
             "material": None,
             "severity": "low",
-            "reasoning": ("The provision text changed but no numeric terms differ; a human should "
-                          "confirm whether the wording change affects this clause."),
+            "reasoning": ("The wording of the provision changed, but no figure did. A lawyer should "
+                          "confirm whether the new wording affects this clause."),
             "changed_excerpt": new[:300],
-            "suggested_action": "Human review of the reworded provision.",
+            "suggested_action": "Read the reworded provision against the clause.",
             "proposed_redline": "",
             "method": "diff",
         }
@@ -214,12 +223,51 @@ def _diff_assess(label: Label | None, change: RegulatoryChange, match_type: str 
     return {
         "material": False,
         "severity": "none",
-        "reasoning": "No difference detected between the recorded baseline and the new provision text.",
+        "reasoning": "The provision reads the same as when the clause was drafted.",
         "changed_excerpt": "",
         "suggested_action": "No action needed.",
         "proposed_redline": "",
         "method": "diff",
     }
+
+
+def _figures(text: str) -> set[str]:
+    """The amounts, rates and counts in a text, leaving out dates, years and section numbers."""
+    return {m.group(0) for m in _FIGURE_RE.finditer(_NOT_A_FIGURE_RE.sub(" ", text or ""))}
+
+
+def _figures_reasoning(clause_text: str, baseline: str, new: str,
+                       added: set[str], removed: set[str]) -> str:
+    """The figure the clause relies on and the figure the change brings in, in plain words."""
+    def pick(tokens: set[str]) -> list[str]:
+        money_or_pct = sorted(t for t in tokens if "%" in t or "$" in t)
+        return money_or_pct or sorted(tokens)
+
+    def words(tokens: list[str]) -> str:
+        return tokens[0] if len(tokens) == 1 else ", ".join(tokens[:-1]) + " and " + tokens[-1]
+
+    base_figs, new_figs = _figures(baseline), _figures(new)
+    # What the clause relies on: the baseline's figures that the clause itself states, else all of them.
+    relied_on = pick((_figures(clause_text) & base_figs) or base_figs)
+    brought_in = pick(new_figs - base_figs)
+    if brought_in:
+        before = f"The clause relies on {words(relied_on)}" if relied_on else "The clause relies on a figure in this provision"
+        return f"{before}; the change brings in {words(brought_in)}."
+    gone = pick(base_figs - new_figs)
+    if gone:
+        return f"The clause relies on {words(gone)}, which no longer appears in the changed provision."
+    # Only a date, a year or a section number differs.
+    return "A date or reference in the provision changed; compare the new wording with the clause."
+
+
+# Link types in the knowledge graph, in words.
+_RELATION_WORDS = {
+    "DEPENDS_ON_DEFINITION": "a definition",
+    "CROSS_REFERENCES": "a cross-reference",
+    "MODIFIES": "an amending provision",
+    "OVERRULED_BY": "an overruling decision",
+    "DISTINGUISHED_BY": "a distinguishing decision",
+}
 
 
 def assess_materiality(clause: Clause, label: Label | None, change: RegulatoryChange,
@@ -274,9 +322,9 @@ def generate_redline(clause: Clause, label: Label | None, change: RegulatoryChan
                 return redline
         except LLMError:
             pass
-    # Fallback: a human-review stub rather than a fabricated edit.
-    return ("[Redline needs an LLM or manual drafting] Review clause against: "
-            f"{change.title}. {change.summary}")
+    # No model, no draft: an empty redline rather than a stub or a fabricated edit. The page then says the
+    # wording has to be drafted by hand, and doesn't offer to approve a redline that doesn't exist.
+    return ""
 
 
 def scan_change(db: Session, change: RegulatoryChange, engine: str = "auto") -> list[Match]:
@@ -334,12 +382,13 @@ def scan_change(db: Session, change: RegulatoryChange, engine: str = "auto") -> 
             material=None,      # Calibration: uncertain -> needs human verification
             severity="low",
             reasoning=(
-                f"Indirect legal dependency identified via Knowledge Graph ({effect.hops}-hop path: {path_str}). "
-                f"Confidence: {effect.confidence:.0%}. Verify whether this regulatory change propagates "
-                f"through statutory definitions or judicial treatment to impact this clause."
+                f"Affected indirectly: the clause relies on law that is linked to the changed provision through "
+                f"{' and then '.join(_RELATION_WORDS.get(r, 'a linked provision') for r in effect.path_rels) or 'a linked provision'}"
+                f" ({effect.hops} {'step' if effect.hops == 1 else 'steps'}). A lawyer should check whether the change "
+                f"reaches this clause."
             ),
             changed_excerpt=change.summary or "",
-            suggested_action="Review clause to ensure indirect statutory/case dependency is not compromised.",
+            suggested_action="Check whether the linked change affects the clause.",
             proposed_redline="",
             verdict_method="graph",
             status="new",

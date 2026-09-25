@@ -2,7 +2,11 @@
 
 All material here is synthetic/public-knowledge and for demonstration only — it
 is NOT legal advice and figures are illustrative. Labels carry a `baseline_text`
-snapshot so Tool 3's materiality check works even with no LLM configured.
+so Tool 3's materiality check works even with no LLM configured.
+
+In these demo templates each `baseline_text` is a short summary of the provision
+written for the demo, not its verbatim wording. For a real template, record the
+provision's actual text as it stood when the clause was anchored.
 """
 from __future__ import annotations
 
@@ -153,8 +157,10 @@ def seed(db) -> None:
                               instrument="Denka Advantech Pte Ltd v Seraya Energy Pte Ltd",
                               neutral_citation="[2020] SGCA 119",
                               reliance_note="LD clause drafted to satisfy the penalty doctrine restated in Denka Advantech.",
-                              baseline_text=("A clause is an unenforceable penalty if it imposes a detriment out of all "
-                                             "proportion to any legitimate interest in enforcement."),
+                              # Denka kept the Dunlop "genuine pre-estimate" test and declined to adopt the UK's
+                              # "legitimate interest" test (Cavendish v Makdessi), so the summary states Dunlop.
+                              baseline_text=("A sum payable on breach is an unenforceable penalty unless it is a genuine "
+                                             "pre-estimate of the loss likely to be caused by the breach."),
                               catchwords=["damages", "penalty", "liquidated"])]),
     ])
 
