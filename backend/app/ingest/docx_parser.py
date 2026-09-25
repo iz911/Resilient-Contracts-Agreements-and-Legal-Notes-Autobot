@@ -29,6 +29,25 @@ _CLAUSE_REF_RE = re.compile(
 )
 
 
+def _numbered_line(text: str, looks_like_heading: bool) -> tuple[str, str, str] | None:
+    """Classify a line that starts with a clause number.
+
+    Returns ("heading", ref, heading) for a clause heading such as "5.3 Fees & GST", ("clause", ref, body) for a
+    numbered clause written as one paragraph such as "1.1 The Receiving Party shall ...", or None when the line
+    is not a new clause. A lettered or roman item such as "(a) trade secrets ..." belongs to the clause above it
+    unless it is styled as a heading: treating it as a heading used to drop it, since it had no body of its own.
+    """
+    m = _CLAUSE_REF_RE.match(text)
+    if not m:
+        return None
+    ref, rest = m.group(1), (m.group(2) or "").strip()
+    if ref.startswith("(") and not looks_like_heading:
+        return None
+    if not looks_like_heading and (len(rest) > 90 or rest[-1:] in (".", ";", ":", ",")):
+        return ("clause", ref.strip("()"), rest)
+    return ("heading", ref.strip("()"), rest)
+
+
 def parse_docx(filepath: str | Path) -> list[ParsedClause]:
     """Parse a .docx file into structured clause segments."""
     doc = DocxDocument(str(filepath))
@@ -87,13 +106,17 @@ def parse_docx(filepath: str | Path) -> list[ParsedClause]:
             text.isupper() and len(text.split()) <= 7 and len(text) < 70
         )
 
-        m = _CLAUSE_REF_RE.match(text)
+        looks_like_heading = is_heading_style or is_bold_heading or is_all_caps_heading
+        numbered = _numbered_line(text, looks_like_heading)
 
-        if is_heading_style or is_bold_heading or is_all_caps_heading or m:
+        if numbered and numbered[0] == "clause":
             flush()
-            if m:
-                current_ref = m.group(1).strip("()")
-                current_heading = m.group(2).strip() if m.group(2) else ""
+            current_ref, current_heading = numbered[1], ""
+            current_body_lines = [numbered[2]]
+        elif looks_like_heading or numbered:
+            flush()
+            if numbered:
+                current_ref, current_heading = numbered[1], numbered[2]
             else:
                 current_ref = ""
                 current_heading = text
@@ -126,12 +149,11 @@ def parse_docx(filepath: str | Path) -> list[ParsedClause]:
                     sub_order += 1
 
         for line in lines:
-            lm = _CLAUSE_REF_RE.match(line.strip())
-            if lm:
+            numbered = _numbered_line(line.strip(), looks_like_heading=False)
+            if numbered:
                 sub_flush()
-                sub_ref = lm.group(1).strip("()")
-                sub_heading = lm.group(2).strip() if lm.group(2) else ""
-                sub_body = []
+                sub_ref = numbered[1]
+                sub_heading, sub_body = ("", [numbered[2]]) if numbered[0] == "clause" else (numbered[2], [])
             else:
                 sub_body.append(line)
         sub_flush()

@@ -45,6 +45,7 @@ Keystone executes three core legal-tech functions:
 - **Sources Supported:**
   - Pre-packaged Singapore demo changes (e.g., GST 2024 rate hike, PDPA penalty cap increase, Retirement Age 2026, Employment Act Part IV). They are **illustrative**: each is based on a real amendment, but its wording is written for the demo, not quoted from the gazette.
   - Pasted text from legal gazettes or ministry press releases.
+  - Common abbreviations are recognised as the Acts they stand for: *PDPA*, *UCTA*, *SOGA*, *GST Act* and *CPF Act* (so "s 48 of the PDPA" matches clauses anchored to s 48 of the Personal Data Protection Act 2012).
   - Judicial rulings with court treatment analysis (`OVERRULED_BY`, `DISTINGUISHED_BY`).
   - Web URLs (when online mode is configured).
 
@@ -137,7 +138,7 @@ Directly below the Stepper, this intelligent action bar continuously evaluates s
 - **Role:** Anchors contract clauses to Singapore statutes, subsidiary legislation, and case law.
 - **Progressive Disclosure Table:** Clean, uncluttered clause rows with verified citation badges (`✓ GST Act s 16`). Action buttons (`✎ Anchor / Edit Law`) illuminate gracefully on row hover or selection, eliminating button fatigue.
 - **Document Selector:** Switch between contracts (e.g., *Master Services Agreement*, *Standard Employment Agreement*).
-- **Upload Button (`+ Upload Document`):** Ingest Word (`.docx`) or PDF contracts with automatic heading detection, bold recognition, and preview verification.
+- **Upload Button (`+ Upload Document`):** Ingest Word (`.docx`) or PDF contracts with automatic heading detection, bold recognition, and preview verification. In Word files, lettered or numbered items such as *(a)*, *(b)* stay with the clause they belong to, and a numbered clause written as a single paragraph (*"4.1 The obligations … survive termination."*) keeps its wording.
 - **Direct Confirmation:** Click the checkmark icon on any unconfirmed label chip to verify it directly without opening modals.
 - **Anchor Proposals:** In the `✎ Anchor / Edit Law` dialog, each proposal says how it was found: *Cited in the clause itself* (the offline citation parser found it in the clause's wording) or *Suggested by AI* (a configured model proposed it). Neither counts until you accept and confirm it.
 - **`View Alert →` Link:** Under a flagged clause (`⚠ Material Hit` / `⚠ Needs Review`), jumps to the Alerts Deck (Tool ③).
@@ -159,6 +160,9 @@ Directly below the Stepper, this intelligent action bar continuously evaluates s
 
 #### Tool ③: Impact & Redline Deck (Triage & Partner Alerts)
 - **Role:** Two-stage collision triage deck displaying grounded alerts sorted by severity (*High*, *Medium*, *Low*, *Uncertain*).
+- **Clauses Not Yet Anchored:** A change can still flag a clause that isn't anchored to any law, always as *Needs Review* (low severity):
+  - when the clause shares at least two legal topics with the change (e.g. *confidential information* and *NDA*); or
+  - when the change is about a kind of clause (e.g. a ruling that *"confidentiality clauses have no effect unless they make explicit reference to the PDPA"*) and the clause is of that kind: the topic is in its heading, or appears at least twice in its wording.
 - **Template Scope Banner:** Displays an instant status tag above the alerts deck:
   - `✓ Unaffected`: Confirms your currently viewed template has zero collisions from the scanned change.
   - `⚠ Impact Detected`: Highlights when your active template is directly impacted.

@@ -31,3 +31,29 @@ def test_ingest_with_override_clauses():
         assert labels[0].confirmed is False  # Human gate preserved
     finally:
         db.close()
+
+
+def test_docx_keeps_lettered_items_and_one_paragraph_clauses(tmp_path):
+    """Lettered items such as "(a) ..." belong to the clause above them, and a numbered clause written as one
+    paragraph keeps its wording. Both used to be read as headings with no body and dropped."""
+    import docx
+
+    from app.ingest.docx_parser import parse_docx
+
+    document = docx.Document()
+    heading = document.add_paragraph()
+    heading.add_run("3. OBLIGATIONS OF RECEIVING PARTY").bold = True
+    document.add_paragraph("The Receiving Party agrees to:")
+    document.add_paragraph("(a) hold all Confidential Information in strict confidence;")
+    document.add_paragraph("(b) use the Confidential Information solely for the Purpose.")
+    document.add_paragraph("4.1 The obligations in this clause survive termination of this Agreement.")
+    document.add_paragraph("4.2 This Agreement is governed by the laws of Singapore.")
+    path = tmp_path / "nda.docx"
+    document.save(path)
+
+    clauses = {c.clause_ref: c for c in parse_docx(path)}
+    assert "(a) hold all Confidential Information" in clauses["3"].text
+    assert "(b) use the Confidential Information" in clauses["3"].text
+    assert "survive termination" in clauses["4.1"].text
+    assert "laws of Singapore" in clauses["4.2"].text
+    assert "a" not in clauses and "b" not in clauses

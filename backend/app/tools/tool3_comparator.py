@@ -18,7 +18,7 @@ import re
 
 from sqlalchemy.orm import Session
 
-from ..citations import _LEGAL_TERMS, act_level_key
+from ..citations import _LEGAL_TERMS, act_level_key, clause_type_topics, legal_topic, topic_pattern
 from ..llm import LLMError, get_client
 from ..llm.prompts import get_system_prompt, redline_user, tool3_user
 from ..models import Clause, Label, Match, RegulatoryChange
@@ -94,18 +94,33 @@ def stage1_candidates(db: Session, change: RegulatoryChange) -> list[tuple[Claus
             matched_clause_ids.add(clause.id)
 
     # 3. Topic Fallback: Unanchored Clauses (Clauses with no matching label)
-    # High-precision: requires at least 2 distinct overlapping keywords from _LEGAL_TERMS
+    # High-precision: requires at least 2 distinct overlapping keywords from _LEGAL_TERMS, or a change that
+    # names a kind of clause ("confidentiality clauses") and a clause of that kind.
     legal_change_catch = {w for w in change_catch if w in _LEGAL_TERMS}
-    if len(legal_change_catch) >= 2:
+    change_topics = {legal_topic(w) for w in legal_change_catch}
+    clause_types = clause_type_topics(f"{change.title or ''}\n{change.full_text or ''}")
+    if len(legal_change_catch) >= 2 or clause_types:
         all_clauses = db.query(Clause).all()
         for clause in all_clauses:
             if clause.id in matched_clause_ids:
                 continue
             doc_title = clause.document.title if clause.document else ""
-            clause_content = f"{doc_title} {clause.heading or ''} {clause.text or ''}".lower()
+            heading = (clause.heading or "").lower()
+            own_words = f"{heading} {clause.text or ''}".lower()
+            clause_content = f"{doc_title.lower()} {own_words}"
             overlap = [w for w in legal_change_catch if re.search(rf"\b{re.escape(w)}\b", clause_content)]
+            topics = sorted(t for t in change_topics | clause_types if topic_pattern(t).search(clause_content))
+            # A clause of the kind the change names: the topic is in its heading, or runs through its wording.
+            of_the_kind = sorted(t for t in clause_types
+                                 if topic_pattern(t).search(heading) or len(topic_pattern(t).findall(own_words)) >= 2)
             if len(overlap) >= 2:
                 candidates.append((clause, None, "fuzzy_topic", "topic_catchwords:" + ",".join(sorted(overlap))))
+                matched_clause_ids.add(clause.id)
+            elif len(topics) >= 2:
+                candidates.append((clause, None, "fuzzy_topic", "topic_catchwords:" + ",".join(topics)))
+                matched_clause_ids.add(clause.id)
+            elif of_the_kind:
+                candidates.append((clause, None, "fuzzy_topic", "clause_type:" + ",".join(of_the_kind)))
                 matched_clause_ids.add(clause.id)
 
     return candidates

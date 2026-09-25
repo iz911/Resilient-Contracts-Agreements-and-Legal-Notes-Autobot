@@ -103,7 +103,7 @@ Resilient-Contracts-Agreements-and-Legal-Notes-Autobot/
 │   │       ├── matches.py         # /api/matches, /api/matches/{id}/notify, redline, speech
 │   │       ├── graph_router.py    # /api/graph/stats, /api/graph/edges, /api/graph/export
 │   │       └── chat_router.py     # /api/chat/message, /api/chat/execute-action, /api/chat/faq
-│   ├── tests/                     # 20 automated unit & acceptance tests (pytest)
+│   ├── tests/                     # 23 automated unit & acceptance tests (pytest)
 │   └── data/
 │       ├── fixtures/              # Pre-packaged Singapore regulatory change JSONs
 │       └── app.db                 # SQLite database file (gitignored)
@@ -225,7 +225,7 @@ Run the full automated test suite covering citations, citators, fixtures, graph 
 cd backend
 .\.venv\Scripts\python.exe -m pytest tests/ -v
 ```
-*Current test suite: 20/20 passing.*
+*Current test suite: 23/23 passing.*
 
 ### D. Standard Smoke Tests (Acceptance Suite)
 Always run the 5 preset fixtures to ensure zero regressions on core Singapore legal fixtures:

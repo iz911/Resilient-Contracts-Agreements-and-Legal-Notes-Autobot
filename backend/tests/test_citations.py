@@ -34,3 +34,13 @@ def test_extract_catchwords():
     text = "Subject to section 16 of the Goods and Services Tax Act, tax rates and turnover penalties shall apply."
     cw = extract_catchwords(text)
     assert any(w in cw for w in ["tax", "rates", "penalties", "goods and services"])
+
+
+def test_abbreviated_acts_are_recognised():
+    keys = [c.normalized_key for c in extract_citations("Clauses must refer to the PDPA.")]
+    assert keys == ["statute:personal-data-protection-act"]
+    keys = [c.normalized_key for c in extract_citations("A breach of s 48 of the PDPA.")]
+    assert "statute:personal-data-protection-act:s48" in keys
+    # Two abbreviations stay two Acts.
+    keys = {c.normalized_key for c in extract_citations("under PDPA and UCTA")}
+    assert keys == {"statute:personal-data-protection-act", "statute:unfair-contract-terms-act"}
