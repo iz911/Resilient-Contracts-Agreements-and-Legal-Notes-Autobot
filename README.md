@@ -333,6 +333,9 @@ Resilient-Contracts-Agreements-and-Legal-Notes-Autobot/
 
 This project is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**. See the [LICENSE](LICENSE) file for details.
 
+### Commercial Licensing
+If you are interested in commercial licensing or using this code under commercial terms, please reach out to [isaac@isaaclu.com](mailto:isaac@isaaclu.com) for licensing enquiries.
+
 ## 🏆 Using This for a Hackathon?
 
 You're welcome to fork or build on top of Keystone for hackathons, demos, or personal projects. Just make sure to credit the original repo and author:
