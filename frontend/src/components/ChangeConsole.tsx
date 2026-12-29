@@ -10,6 +10,14 @@ interface Props {
   onProceedToAlerts?: () => void;
 }
 
+// The backend appends citator notes to a ruling's summary under these headings (tool2_judicial_watch.py).
+const citatorNotes = (summary: string): string => {
+  const starts = ["Case Law Treatment Detected:", "Later judgments citing these cases"]
+    .map((heading) => summary.indexOf(`\n\n${heading}`))
+    .filter((i) => i >= 0);
+  return starts.length > 0 ? summary.slice(Math.min(...starts)).trim() : "";
+};
+
 export const ChangeConsole: React.FC<Props> = ({
   fixtures,
   onScanComplete,
@@ -107,6 +115,7 @@ export const ChangeConsole: React.FC<Props> = ({
     }
   };
 
+  const caseNotes = lastScanResult?.change.source === "judgment" ? citatorNotes(lastScanResult.change.summary || "") : "";
   const selectedFixture = fixtures.find((f) => f.id === selectedFixtureId);
 
   return (
@@ -328,6 +337,11 @@ export const ChangeConsole: React.FC<Props> = ({
                       </span>
                     ))}
                   </div>
+                </div>
+              )}
+              {caseNotes && (
+                <div style={{ whiteSpace: "pre-line", overflowWrap: "anywhere", marginTop: "4px", borderTop: "1px dashed #e2e8f0", paddingTop: "4px" }}>
+                  {caseNotes}
                 </div>
               )}
               {lastScanResult.affected_clause_ids.length === 0 && (

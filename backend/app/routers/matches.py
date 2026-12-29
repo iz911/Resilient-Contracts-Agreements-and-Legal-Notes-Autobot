@@ -9,6 +9,7 @@ from ..models import Match
 from ..schemas import StatusUpdate, match_dict
 from ..tools.emailer import render_alert_email, send_alert
 from ..tools.tool3_comparator import generate_redline
+from ..tools.tool2_judicial_watch import ruling_summary
 
 router = APIRouter(prefix="/api", tags=["matches"])
 
@@ -99,7 +100,7 @@ def speech_text(match_id: int, db: Session = Depends(get_db)):
     parts = [
         f"Heads up. Keystone detected {verdict} affecting clause {clause.clause_ref} of {doc_title}.",
         f"That clause relies on {citation}." if citation else "",
-        f"What changed: {change.title}. {change.summary}" if change else "",
+        f"What changed: {change.title}. {ruling_summary(change)}" if change else "",
         f"Why it matters: {m.reasoning}" if m.reasoning else "",
         f"Suggested action: {m.suggested_action}" if m.suggested_action else "",
         "Nothing has been changed in your template. Please review and approve or reject the proposed update.",

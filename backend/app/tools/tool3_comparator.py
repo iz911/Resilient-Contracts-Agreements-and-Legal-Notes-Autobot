@@ -22,6 +22,7 @@ from ..citations import _LEGAL_TERMS, act_level_key, clause_type_topics, legal_t
 from ..llm import LLMError, get_client
 from ..llm.prompts import get_system_prompt, redline_user, tool3_user
 from ..models import Clause, Label, Match, RegulatoryChange
+from .tool2_judicial_watch import ruling_summary
 
 # Commas only inside a number, so "2024," at the end of a phrase reads as 2024.
 _NUM_RE = re.compile(r"\$?\d(?:[\d,]*\d)?(?:\.\d+)?%?")
@@ -153,7 +154,7 @@ def _diff_assess(label: Label | None, change: RegulatoryChange, match_type: str 
                 if excerpt:
                     break
         if not excerpt:
-            excerpt = (change.summary or new[:300])
+            excerpt = (ruling_summary(change) or new[:300])
 
         clause_name = f"'{clause.heading}'" if (clause and clause.heading) else "this clause"
         return {
@@ -179,7 +180,7 @@ def _diff_assess(label: Label | None, change: RegulatoryChange, match_type: str 
                 if excerpt:
                     break
         if not excerpt:
-            excerpt = (change.summary or new[:300])
+            excerpt = (ruling_summary(change) or new[:300])
 
         return {
             "material": None,
@@ -198,7 +199,7 @@ def _diff_assess(label: Label | None, change: RegulatoryChange, match_type: str 
             "severity": "low",
             "reasoning": ("The clause cites a provision this change touches, but the wording of the law "
                           "when the clause was drafted wasn't recorded, so a lawyer needs to compare them."),
-            "changed_excerpt": (change.summary or new[:300]),
+            "changed_excerpt": (ruling_summary(change) or new[:300]),
             "suggested_action": "Compare the amended provision with the clause.",
             "proposed_redline": "",
             "method": "diff",
@@ -329,7 +330,7 @@ def generate_redline(clause: Clause, label: Label | None, change: RegulatoryChan
         try:
             data = client.chat_json(
                 get_system_prompt("tool3"),
-                redline_user(clause.text, change.summary or change.title,
+                redline_user(clause.text, ruling_summary(change) or change.title,
                              change.full_text[:1000], citation or "the cited law"),
             )
             redline = (data.get("proposed_redline") or "").strip()
@@ -402,7 +403,7 @@ def scan_change(db: Session, change: RegulatoryChange, engine: str = "auto") -> 
                 f" ({effect.hops} {'step' if effect.hops == 1 else 'steps'}). A lawyer should check whether the change "
                 f"reaches this clause."
             ),
-            changed_excerpt=change.summary or "",
+            changed_excerpt=ruling_summary(change) or "",
             suggested_action="Check whether the linked change affects the clause.",
             proposed_redline="",
             verdict_method="graph",

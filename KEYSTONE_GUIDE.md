@@ -148,7 +148,7 @@ Directly below the Stepper, this intelligent action bar continuously evaluates s
 - **Role:** Ingests incoming Singapore gazettes, circulars, and judicial rulings to test for collisions.
 - **Sources Supported:**
   - *Statutory Gazette:* Select a demo change (`gst-2024`, `retirement-2026`, `pdpa-penalties`, `employment-partiv-2025`, `moneylenders-unrelated`) or paste gazette text. Demo changes are marked *Illustrative*: their wording is written for the demo, not quoted from the gazette.
-  - *Judicial Ruling Tab (⚖ Judicial Watch):* Paste court judgments or enter neutral citations (e.g. the fictional `[2099] SGHC 999 - Example Pte Ltd v Sample Pte Ltd`) to audit precedent treatments (`OVERRULED_BY`, `DISTINGUISHED_BY`). The offline citator records no case treatments, so none are shown until a real citator is connected.
+  - *Judicial Ruling Tab (⚖ Judicial Watch):* Paste court judgments or enter neutral citations (e.g. the fictional `[2099] SGHC 999 - Example Pte Ltd v Sample Pte Ltd`) to audit precedent treatments (`OVERRULED_BY`, `DISTINGUISHED_BY`). With OpenCourt connected, the audit card lists up to three later judgments citing each case in the ruling (for its first ten cases), appellate judgments first, with the paragraph, the citing passage and a link. It shows that a case was cited, not how it was treated: read the passage before relying on it. Offline, none are listed.
   - *URL Ingestion:* Fetch public gazettes from official portals.
 - **Stepped Scanning & Graph Audit Pipeline:**
   - Clicking **`⚡ Scan Templates for Impact`** executes a calibrated multi-stage legal audit:
@@ -178,7 +178,7 @@ Directly below the Stepper, this intelligent action bar continuously evaluates s
 ### Top Bar Tools
 - **🕸️ Knowledge Graph Button:** Opens the interactive 3-Layer Knowledge Graph viewer showing intra-statutory, judicial, and precedent topology.
 - **Export Markdown Vault:** From the graph modal, export the entire contingency network into an Obsidian-ready markdown vault with `[[wikilinks]]`.
-- **Status Indicator:** Shows live counts of documents, clauses, labels, and data sovereignty status.
+- **Status Indicator:** Shows live counts of documents, clauses and labels, the analysis engine, and the case-law source (**Case Law: OpenCourt**, **OpenCourt unavailable** or **Offline**).
 
 ---
 
@@ -186,6 +186,8 @@ Directly below the Stepper, this intelligent action bar continuously evaluates s
 
 ### Q1: Does Keystone work completely offline?
 **Yes.** Keystone is designed with a strict **Zero-Dependency Deterministic Fallback**. Regex citation parsers, diff evaluators, fixture scanners, graph traversals, and FAQ matching run 100% offline with zero external API keys. Optional cloud LLMs (Gemini, OpenRouter) or local LLMs (Ollama, LM Studio) can be enabled in `.env` for enhanced prose generation, but are never required for core matching.
+
+The default case-law source, OpenCourt, is also optional: it is used only once you add a key (see Q6).
 
 ### Q2: Why are my auto-generated labels marked "unconfirmed"?
 In accordance with professional indemnity standards, legal tech systems must never automatically bind firm contracts to statutory assertions without human sign-off. Unconfirmed labels (`confirmed = False`) are ignored by regulatory scans until a qualified lawyer reviews and confirms them in the Workbench.
@@ -201,6 +203,14 @@ When a gazette changes an introductory section (such as definitions in Section 2
 
 ### Q5: How do I export my templates to Obsidian?
 Open the Workbench &rarr; click **🕸️ Knowledge Graph** in the top bar &rarr; click **Export Markdown Vault**. Keystone generates a zip or directory of interconnected `.md` files formatted with Obsidian `[[wikilinks]]`.
+
+### Q6: How do I connect OpenCourt for case law?
+OpenCourt is Keystone's default case-law source. Add `OPENCOURT_API_KEY` to the `.env` file in the repo root and restart the backend. The status bar then shows **Case Law: OpenCourt**.
+- **What it adds:** later Singapore judgments that cite the cases you scan or anchor clauses to, in Judicial Ruling scans and in the Knowledge Graph (as `REFERRED_BY` links).
+- **What it doesn't say:** whether a case was followed, distinguished or overruled. A lawyer reads the citing passage and decides. These links never raise an alert on their own.
+- **What is sent:** only citations such as `[2020] SGCA 119`, never clause, template or ruling text.
+- **If it's unavailable:** scans still finish without it, and the status bar shows **OpenCourt unavailable** (hover for the reason). Keystone tries again after a minute.
+- **To stay offline:** leave the key blank, or set `CITATOR_PROVIDER=mock`.
 
 ---
 

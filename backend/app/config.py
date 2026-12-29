@@ -33,7 +33,9 @@ class Settings(BaseSettings):
     app_base_url: str = "http://localhost:5173"
 
     # Case law citator
-    citator_provider: str = "mock"  # mock (default) | laws_sg | lawnet
+    citator_provider: str = "opencourt"  # opencourt (default; offline until a key is set) | mock | laws_sg | lawnet
+    opencourt_mcp_url: str = "https://opencourt.isaaclu.com/mcp"
+    opencourt_api_key: str = ""
     lawnet_api_key: str = ""
 
     # Shared LLM defaults
@@ -73,6 +75,12 @@ class Settings(BaseSettings):
     # Web fetching
     request_timeout: int = 20
     user_agent: str = "KeystoneBot/0.2 (+open-source-legal-resilience)"
+
+    @property
+    def opencourt_enabled(self) -> bool:
+        """True once a real key is set (not blank, and not the README's <placeholder>)."""
+        key = self.opencourt_api_key.strip()
+        return bool(key) and not key.startswith("<")
 
 
 @dataclass(frozen=True)

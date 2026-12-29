@@ -111,6 +111,7 @@ export interface Status {
     tool3: { enabled: boolean; model: string | null; base_url: string };
     [key: string]: any;
   };
+  citator?: { provider: string; error?: string | null };
   email_mode: string;
   counts: {
     documents: number;

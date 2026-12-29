@@ -17,7 +17,7 @@ from contextvars import ContextVar
 import networkx as nx
 from sqlalchemy.orm import Session
 
-from ..citations import act_level_key
+from ..citations import act_level_key, make_key
 from ..citator import get_citator
 from ..models import Clause, GraphEdge, Label
 
@@ -134,7 +134,7 @@ class GraphManager:
             try:
                 treatments = citator.get_treatments(nc)
                 for t in treatments:
-                    citing_key = f"case:{t.citing_case.lower().replace(' ', '-')}"
+                    citing_key = make_key("case", t.citing_case, neutral_citation=t.citing_case)
                     if citing_key not in self.G:
                         self.G.add_node(
                             citing_key,
@@ -149,6 +149,8 @@ class GraphManager:
                         "referred": "REFERRED_BY",
                         "explained": "EXPLAINED_BY",
                     }.get(t.treatment.value, "REFERRED_BY")
+                    if self.G.has_edge(citing_key, node_id):
+                        continue  # a link a lawyer recorded says more than the citator's
                     self.G.add_edge(
                         citing_key,
                         node_id,

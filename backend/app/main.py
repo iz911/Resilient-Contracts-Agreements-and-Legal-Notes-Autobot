@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from .citator import get_citator
 from .config import BACKEND_DIR, get_settings, llm_config_for
 from .db import get_db, init_db
 from .routers import changes, chat_router, graph_router, library, matches
@@ -66,6 +67,9 @@ def status():
         for st in [t1_status, t2_status, t3_status]
     )
 
+    # The citator actually in use: OpenCourt without a key falls back to the offline one.
+    citator = get_citator()
+
     return {
         "app": settings.app_name,
         "mode": settings.app_mode,
@@ -74,10 +78,10 @@ def status():
             "tool2": t2_status,
             "tool3": t3_status,
         },
-        "citator": {"provider": settings.citator_provider},
+        "citator": {"provider": citator.name, "error": getattr(citator, "last_error", "") or None},
         "data_sovereignty": {
-            "external_calls": has_external_llm or settings.citator_provider == "laws_sg",
-            "local_only": not has_external_llm and settings.citator_provider in ("mock", "local"),
+            "external_calls": has_external_llm or citator.name != "mock",
+            "local_only": not has_external_llm and citator.name == "mock",
         },
         "email_mode": settings.email_mode,
         "counts": counts,

@@ -134,6 +134,50 @@ TOOL3_MODEL=qwen2.5:14b
 
 ---
 
+## 🔌 Prerequisites & Data Backend
+
+Keystone needs no data backend to run: without a key it works fully offline, and simply reports no later case law. Connect one to see which later judgments cite the cases your clauses rely on.
+
+### Option A (Recommended, Default): Hosted OpenCourt MCP
+Out of the box, [`backend/app/opencourt_client.py`](backend/app/opencourt_client.py) connects over HTTPS to the Azure-hosted **OpenCourt MCP** access point:
+- **Endpoint:** `https://opencourt.isaaclu.com/mcp`
+- **Requirement:** Access to OpenCourt MCP and a valid `OPENCOURT_API_KEY`.
+
+Copy `.env.example` to `.env` in the repo root, add your key, and restart the backend:
+```env
+OPENCOURT_MCP_URL=https://opencourt.isaaclu.com/mcp
+OPENCOURT_API_KEY=<your-opencourt-api-key>
+```
+> **Note:** `OPENCOURT_MCP_URL` defaults to the address above if omitted, and must be a public `https://` endpoint.
+
+The status bar then shows **Case Law: OpenCourt**, and Keystone uses it in two places:
+- **Judicial Ruling scans** list up to three later judgments citing each case in the ruling (for its first ten cases), appellate judgments first, with the paragraph, the citing passage and a link.
+- **The Knowledge Graph** adds those judgments as `REFERRED_BY` links to the cases your clauses are anchored to.
+
+What to expect from it:
+- **Cited, not "overruled".** OpenCourt shows *that* a case was cited, not *how* it was treated. Keystone never labels a case as followed, distinguished or overruled on that basis, and these links never raise an alert on their own. A lawyer reads the passage and decides.
+- **Only citations are sent** (e.g. `[2020] SGCA 119`), never clause, template or pasted ruling text.
+- **It fails safe.** If OpenCourt is down or refuses the key, scans still finish without it and the status bar says so.
+
+### Option B: Built-In Alternatives
+Set `CITATOR_PROVIDER` in `.env`:
+
+| Capability | OpenCourt MCP (`opencourt`) | Offline (`mock`) | laws.sg (`laws_sg`) | LawNet (`lawnet`) |
+|---|---|---|---|---|
+| **Status** | Default | Used when no key is set | Experimental page scraper | Placeholder until an API is released |
+| **Auth / Key** | `OPENCOURT_API_KEY` | None | None | `LAWNET_API_KEY` |
+| **Later judgments citing a case** | Yes | None reported | Best effort | Not yet |
+| **Paragraph pinpoints & passages** | Yes | No | No | Not yet |
+| **Network calls** | Citations only | None | Citations only | None |
+
+### Option C (Alternative): Build Your Own Retrieval Layer
+This repository does **not** bundle a corpus of judgments. To use your own source, such as a scraper with a citation parser or a legal database, implement `CaseCitatorProvider` from [`backend/app/citator/base.py`](backend/app/citator/base.py) and register it in `get_citator()` in [`backend/app/citator/__init__.py`](backend/app/citator/__init__.py):
+1. `get_treatments(neutral_citation) -> list[CaseTreatment]`: later judgments that cite the case.
+2. `is_good_law(neutral_citation) -> bool | None`: return `None` when unknown; never guess.
+3. `get_provisions_construed(neutral_citation) -> list[str]`: statutory provisions the case interpreted.
+
+---
+
 ## 🖥️ Dual-View Interface: Assistant vs. Workbench
 
 Keystone provides two synchronized modes of operation tailored for different workflows:
@@ -203,6 +247,7 @@ Keystone comes pre-loaded with 5 Singapore demo changes under `backend/data/fixt
 ### Prerequisites
 - Python 3.10+ (tested on Python 3.11)
 - Node.js 18+ (tested on Node 24)
+- Optional: an OpenCourt API key for case-law lookups (see [Prerequisites & Data Backend](#-prerequisites--data-backend))
 
 ### 1. Launch the Backend (FastAPI + SQLite)
 ```powershell
@@ -236,7 +281,7 @@ npm run build
 - Open **`http://localhost:8000`** directly in any browser!
 
 ### 3. Run Automated Tests
-Execute the 23 automated unit and acceptance tests covering citations, citators, fixtures, graph traversal, and document ingestion:
+Execute the 48 automated unit and acceptance tests covering citations, citators, fixtures, graph traversal, and document ingestion:
 ```powershell
 cd backend
 pytest tests/ -v
@@ -263,6 +308,7 @@ Resilient-Contracts-Agreements-and-Legal-Notes-Autobot/
 │   │   ├── models.py              # SQLAlchemy database models (System of Record + GraphEdge)
 │   │   ├── schemas.py             # Pydantic request/response schemas
 │   │   ├── citations.py           # Deterministic regex citation parsing & key normalization
+│   │   ├── opencourt_client.py    # HTTPS client for the hosted OpenCourt MCP server
 │   │   ├── seed.py                # Synthetic legal corpus seeding (demo templates & fixtures)
 │   │   ├── tutorial.py            # Tutorial guided steps & mode management
 │   │   ├── chat/                  # Conversational Assistant Engine & FAQ Bot
@@ -272,9 +318,10 @@ Resilient-Contracts-Agreements-and-Legal-Notes-Autobot/
 │   │   │   └── executor.py        # Tool Action dispatcher & handoff builder
 │   │   ├── citator/               # Citator Strategy Pattern (case law precedent treatments)
 │   │   │   ├── base.py            # CitatorBase ABC
-│   │   │   ├── mock_citator.py    # LocalMockCitator (offline default)
-│   │   │   ├── laws_sg.py         # LawsSgCitator (free community scraper)
-│   │   │   └── lawnet.py          # LawNetCitator (enterprise stub)
+│   │   │   ├── opencourt_citator.py # OpenCourtCitator (default once OPENCOURT_API_KEY is set)
+│   │   │   ├── mock_citator.py    # LocalMockCitator (offline fallback when no key is set)
+│   │   │   ├── laws_sg_citator.py # LawsSgCitator (free community scraper)
+│   │   │   └── lawnet_citator.py  # LawNetCitator (enterprise stub)
 │   │   ├── graph/                 # 3-Layer Legal Knowledge Graph & Ripple Traversal
 │   │   │   ├── builder.py         # NetworkX DiGraph builder & stats
 │   │   │   ├── traversal.py       # BFS multi-hop ripple traversal (up to 3 hops)
@@ -291,7 +338,7 @@ Resilient-Contracts-Agreements-and-Legal-Notes-Autobot/
 │   │   │   └── emailer.py         # Partner email alert generator (console/SMTP/Resend)
 │   │   ├── sources/               # Pluggable input sources (fixtures, web, gazette)
 │   │   └── routers/               # REST API endpoints (library, changes, matches, graph, chat)
-│   ├── tests/                     # 23 automated unit & acceptance tests (pytest)
+│   ├── tests/                     # 48 automated unit & acceptance tests (pytest)
 │   └── data/
 │       ├── fixtures/              # Pre-packaged Singapore regulatory change JSONs
 │       └── app.db                 # SQLite database (auto-seeded)
