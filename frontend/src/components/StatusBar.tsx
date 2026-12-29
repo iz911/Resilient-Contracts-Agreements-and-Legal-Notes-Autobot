@@ -18,6 +18,8 @@ export const StatusBar: React.FC<Props> = ({ status, loading, onRefresh }) => {
 
   const t1 = status.llm?.tool1?.enabled;
   const t3 = status.llm?.tool3?.enabled;
+  const citator = status.citator?.provider;
+  const citatorError = status.citator?.error;
 
   return (
     <div className="status-bar">
@@ -34,6 +36,25 @@ export const StatusBar: React.FC<Props> = ({ status, loading, onRefresh }) => {
         <span>Engine:</span>
         <span className={t1 || t3 ? "status-badge badge-green" : "status-badge badge-neutral"}>
           {t1 || t3 ? "LLM Active" : "Deterministic Fallback (Regex + Diff)"}
+        </span>
+      </div>
+      <span>|</span>
+      <div className="status-metric">
+        <span>Case Law:</span>
+        <span
+          className={citator === "opencourt" && !citatorError ? "status-badge badge-green" : "status-badge badge-neutral"}
+          title={
+            citatorError ||
+            (citator === "opencourt"
+              ? "Later judgments are looked up on OpenCourt. Only citations are sent."
+              : citator === "mock"
+              ? "No case-law lookups. Set OPENCOURT_API_KEY to connect OpenCourt."
+              : undefined)
+          }
+        >
+          {citator === "opencourt"
+            ? citatorError ? "OpenCourt unavailable" : "OpenCourt"
+            : citator === "mock" || !citator ? "Offline" : citator}
         </span>
       </div>
       <span>|</span>

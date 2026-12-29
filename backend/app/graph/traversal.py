@@ -54,10 +54,13 @@ def find_ripple_effects(
             for neighbor in neighbors:
                 if neighbor in visited:
                     continue
-                visited.add(neighbor)
 
                 edge_data = G.get_edge_data(current, neighbor) or G.get_edge_data(neighbor, current) or {}
                 rel = edge_data.get("rel", "CONNECTED_TO")
+                if rel == "REFERRED_BY":
+                    # Being cited is not an effect on the law: two cases cited in one judgment are not linked.
+                    continue
+                visited.add(neighbor)
 
                 new_path = path + [neighbor]
                 new_rels = rels + [rel]

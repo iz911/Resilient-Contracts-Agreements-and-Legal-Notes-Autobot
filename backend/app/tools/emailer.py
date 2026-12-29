@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..models import Clause, Match, Owner
+from .tool2_judicial_watch import ruling_summary
 
 
 def _resolve_owner(clause: Clause) -> Owner | None:
@@ -59,7 +60,7 @@ def render_alert_email(match: Match) -> dict:
         f"  {change.title}",
         f"  Source: {change.source} — {change.source_ref or 'n/a'}"
         + (f" ({change.published_date})" if change.published_date else ""),
-        f"  {change.summary}".rstrip(),
+        f"  {ruling_summary(change)}".rstrip(),
         "",
         f"ASSESSMENT ({match.verdict_method}): {verdict} [severity: {match.severity or 'n/a'}]",
         f"  {match.reasoning}",

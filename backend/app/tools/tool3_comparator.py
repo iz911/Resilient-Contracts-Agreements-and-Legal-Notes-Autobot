@@ -18,13 +18,22 @@ import re
 
 from sqlalchemy.orm import Session
 
-from ..citations import _LEGAL_TERMS, act_level_key, clause_type_topics, legal_topic, topic_pattern
+from ..citations import (
+    _LEGAL_TERMS, act_level_key, clause_type_topics, extract_citations, legal_topic, topic_pattern,
+)
 from ..llm import LLMError, get_client
 from ..llm.prompts import get_system_prompt, redline_user, tool3_user
 from ..models import Clause, Label, Match, RegulatoryChange
+from .tool2_judicial_watch import ruling_summary
 
 # Commas only inside a number, so "2024," at the end of a phrase reads as 2024.
 _NUM_RE = re.compile(r"\$?\d(?:[\d,]*\d)?(?:\.\d+)?%?")
+
+# Case citations and paragraph pinpoints: "[2020] SGCA 119", "[2021] 1 SLR 631", "[2015] UKSC 67", "at [82]". Their
+# numbers are references, never figures the law sets.
+_CASE_REFERENCE_RE = re.compile(
+    r"\[(?:19|20)\d{2}\]\s+(?:\d+\s+)?[A-Z][\w()]*(?:\s+[A-Z][\w()]*)?\s+\d+|\[\d+[^\]\n]{0,12}\]"
+)
 
 # For describing figures in words: amounts keep "million"/"billion", and dates, the years in the names of
 # Acts and section numbers are left out, so "from 1 July 2026 ... raised from 63 to 64" reads as 64.
@@ -130,7 +139,7 @@ def stage1_candidates(db: Session, change: RegulatoryChange) -> list[tuple[Claus
 # Stage 2
 # --------------------------------------------------------------------------- #
 def _numbers(text: str) -> set[str]:
-    return {m.group(0) for m in _NUM_RE.finditer(text or "")}
+    return {m.group(0) for m in _NUM_RE.finditer(_CASE_REFERENCE_RE.sub(" ", text or ""))}
 
 
 def _sentence_containing(text: str, token: str) -> str:
@@ -138,6 +147,18 @@ def _sentence_containing(text: str, token: str) -> str:
         if token in sent:
             return sent.strip()
     return ""
+
+
+def _sentence_citing(text: str, label: Label) -> str:
+    """The first sentence that cites the law the label is anchored to, else one that cites the same Act."""
+    same_act = ""
+    for sent in re.split(r"(?<=[.!?])\s+|\n+", text or ""):
+        keys = {c.normalized_key for c in extract_citations(sent)}
+        if label.normalized_key in keys:
+            return sent.strip()
+        if not same_act and act_level_key(label.normalized_key) in {act_level_key(k) for k in keys}:
+            same_act = sent.strip()
+    return same_act
 
 
 def _diff_assess(label: Label | None, change: RegulatoryChange, match_type: str = "exact_citation", clause: Clause | None = None) -> dict:
@@ -153,7 +174,7 @@ def _diff_assess(label: Label | None, change: RegulatoryChange, match_type: str 
                 if excerpt:
                     break
         if not excerpt:
-            excerpt = (change.summary or new[:300])
+            excerpt = (ruling_summary(change) or new[:300])
 
         clause_name = f"'{clause.heading}'" if (clause and clause.heading) else "this clause"
         return {
@@ -179,7 +200,7 @@ def _diff_assess(label: Label | None, change: RegulatoryChange, match_type: str 
                 if excerpt:
                     break
         if not excerpt:
-            excerpt = (change.summary or new[:300])
+            excerpt = (ruling_summary(change) or new[:300])
 
         return {
             "material": None,
@@ -192,13 +213,28 @@ def _diff_assess(label: Label | None, change: RegulatoryChange, match_type: str 
             "method": "diff",
         }
 
+    if change.source == "judgment" or label.citation_type == "case":
+        # A ruling's figures are the facts of its own case (sums claimed, costs, dates), not amendments, so comparing
+        # figures can't show that the law changed. Only someone reading the ruling can say.
+        relied_on = "case" if label.citation_type == "case" else "provision"
+        return {
+            "material": None,
+            "severity": "low",
+            "reasoning": (f"This refers to the {relied_on} the clause relies on. That alone doesn't show the law has "
+                          "changed, so a lawyer should read how the court dealt with it."),
+            "changed_excerpt": _sentence_citing(change.raw_text, label) or ruling_summary(change) or new[:300],
+            "suggested_action": f"Read what the ruling says about the {relied_on}, then decide whether the clause still holds.",
+            "proposed_redline": "",
+            "method": "diff",
+        }
+
     if not baseline:
         return {
             "material": None,  # uncertain -> route to human (calibration)
             "severity": "low",
             "reasoning": ("The clause cites a provision this change touches, but the wording of the law "
                           "when the clause was drafted wasn't recorded, so a lawyer needs to compare them."),
-            "changed_excerpt": (change.summary or new[:300]),
+            "changed_excerpt": (ruling_summary(change) or new[:300]),
             "suggested_action": "Compare the amended provision with the clause.",
             "proposed_redline": "",
             "method": "diff",
@@ -248,7 +284,8 @@ def _diff_assess(label: Label | None, change: RegulatoryChange, match_type: str 
 
 def _figures(text: str) -> set[str]:
     """The amounts, rates and counts in a text, leaving out dates, years and section numbers."""
-    return {m.group(0) for m in _FIGURE_RE.finditer(_NOT_A_FIGURE_RE.sub(" ", text or ""))}
+    text = _NOT_A_FIGURE_RE.sub(" ", _CASE_REFERENCE_RE.sub(" ", text or ""))
+    return {m.group(0) for m in _FIGURE_RE.finditer(text)}
 
 
 def _figures_reasoning(clause_text: str, baseline: str, new: str,
@@ -329,7 +366,7 @@ def generate_redline(clause: Clause, label: Label | None, change: RegulatoryChan
         try:
             data = client.chat_json(
                 get_system_prompt("tool3"),
-                redline_user(clause.text, change.summary or change.title,
+                redline_user(clause.text, ruling_summary(change) or change.title,
                              change.full_text[:1000], citation or "the cited law"),
             )
             redline = (data.get("proposed_redline") or "").strip()
@@ -402,7 +439,7 @@ def scan_change(db: Session, change: RegulatoryChange, engine: str = "auto") -> 
                 f" ({effect.hops} {'step' if effect.hops == 1 else 'steps'}). A lawyer should check whether the change "
                 f"reaches this clause."
             ),
-            changed_excerpt=change.summary or "",
+            changed_excerpt=ruling_summary(change) or "",
             suggested_action="Check whether the linked change affects the clause.",
             proposed_redline="",
             verdict_method="graph",

@@ -24,6 +24,7 @@ class CaseTreatment:
     paragraph: str = ""      # The paragraph number in the citing case
     summary: str = ""        # One-line summary of the treatment
     date: str = ""           # Date of the citing judgment
+    url: str = ""            # Where to read the citing judgment
 
 
 class CaseCitatorProvider(ABC):
