@@ -48,6 +48,7 @@ Whenever you add or modify code in this repository, you must maintain these five
 ### D. Calibrated Restraint (Never Cry Wolf)
 - A tool that alarms busy partners over irrelevant statutory changes will be immediately uninstalled.
 - If a change shares the same Act but affects an unrelated section or non-material topic, classify it as `material = None` ("Needs Review / Uncertain") or `material = False` ("Not Material"), not an urgent high-severity alert.
+- Without a model, a court ruling is never `material = True`: the figures in a judgment are facts of that case, not amendments, so the figure comparison is for legislation only. The numbers in case citations and paragraph pinpoints never count as figures.
 
 ### E. Mandatory Synchronization with `KEYSTONE_GUIDE.md`
 - **Every time any tool function, API endpoint, or UI component/layout is added, altered, or deprecated in this repository, `KEYSTONE_GUIDE.md` MUST be updated in the same changeset.**
@@ -106,7 +107,7 @@ Resilient-Contracts-Agreements-and-Legal-Notes-Autobot/
 │   │       ├── matches.py         # /api/matches, /api/matches/{id}/notify, redline, speech
 │   │       ├── graph_router.py    # /api/graph/stats, /api/graph/edges, /api/graph/export
 │   │       └── chat_router.py     # /api/chat/message, /api/chat/execute-action, /api/chat/faq
-│   ├── tests/                     # 48 automated unit & acceptance tests (pytest)
+│   ├── tests/                     # 53 automated unit & acceptance tests (pytest)
 │   └── data/
 │       ├── fixtures/              # Pre-packaged Singapore regulatory change JSONs
 │       └── app.db                 # SQLite database file (gitignored)
@@ -228,7 +229,7 @@ Run the full automated test suite covering citations, citators, fixtures, graph 
 cd backend
 .\.venv\Scripts\python.exe -m pytest tests/ -v
 ```
-*Current test suite: 48/48 passing.*
+*Current test suite: 53/53 passing.*
 
 ### D. Standard Smoke Tests (Acceptance Suite)
 Always run the 5 preset fixtures to ensure zero regressions on core Singapore legal fixtures:

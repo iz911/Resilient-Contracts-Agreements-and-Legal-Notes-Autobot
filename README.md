@@ -281,7 +281,7 @@ npm run build
 - Open **`http://localhost:8000`** directly in any browser!
 
 ### 3. Run Automated Tests
-Execute the 48 automated unit and acceptance tests covering citations, citators, fixtures, graph traversal, and document ingestion:
+Execute the 53 automated unit and acceptance tests covering citations, citators, fixtures, graph traversal, and document ingestion:
 ```powershell
 cd backend
 pytest tests/ -v
@@ -338,7 +338,7 @@ Resilient-Contracts-Agreements-and-Legal-Notes-Autobot/
 │   │   │   └── emailer.py         # Partner email alert generator (console/SMTP/Resend)
 │   │   ├── sources/               # Pluggable input sources (fixtures, web, gazette)
 │   │   └── routers/               # REST API endpoints (library, changes, matches, graph, chat)
-│   ├── tests/                     # 48 automated unit & acceptance tests (pytest)
+│   ├── tests/                     # 53 automated unit & acceptance tests (pytest)
 │   └── data/
 │       ├── fixtures/              # Pre-packaged Singapore regulatory change JSONs
 │       └── app.db                 # SQLite database (auto-seeded)

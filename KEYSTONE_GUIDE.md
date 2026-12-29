@@ -168,6 +168,7 @@ Directly below the Stepper, this intelligent action bar continuously evaluates s
   - `⚠ Impact Detected`: Highlights when your active template is directly impacted.
 - **Grounding Excerpt (`The change says:`):** Always quotes the triggering sentence word for word from the change or court judgment Keystone was given (`changed_excerpt`). For a demo change the label reads *The change says (illustrative wording)*.
 - **Reasoning:** States the figures in plain words where a figure changed (e.g. *"The clause relies on 8%; the change brings in 9%."*).
+- **Court Rulings:** Without an AI model, a ruling that cites the law a clause relies on is always *Needs Review* (low severity), quoting the sentence that cites it. Being cited doesn't show the law has changed, and sums mentioned in a judgment are facts of that case, so a lawyer reads the ruling and decides.
 - **Ripple Badge:** Indicates if the match occurred via multi-hop graph dependency. The reasoning says which links were followed (a definition, a cross-reference, ...) and how many steps; it gives no confidence percentage.
 - **Actions:**
   - *Draft Redline / View Redline:* With an AI model configured for Tool 3, shows the current clause beside the proposed wording, with **Approve the redline** and **Reject**. Approving records the decision; Keystone never edits the template. Without a model, the dialog says no wording was drafted and offers only **Close**.
